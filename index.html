@@ -135,14 +135,19 @@ function toScreen(x,y){
 }
 
 let flat=false,rawRoll=0;
+const steady={x:0,y:1,z:0};
+function smooth(){
+  const k=Math.min(.18,.025+Math.hypot(up.x-steady.x,up.y-steady.y,up.z-steady.z)*.8);
+  for(const a of'xyz')steady[a]+=(up[a]-steady[a])*k;
+}
 function read(){
-  if(flat&&Math.abs(up.z)<.64)flat=false;
-  else if(!flat&&Math.abs(up.z)>.77)flat=true;
-  const s=toScreen(up.x,up.y);
+  if(flat&&Math.abs(steady.z)<.64)flat=false;
+  else if(!flat&&Math.abs(steady.z)>.77)flat=true;
+  const s=toScreen(steady.x,steady.y);
   // near flat the roll direction is meaningless, so keep the last one
   if(Math.hypot(s.r,s.u)>.25)rawRoll=Math.atan2(s.r,s.u);
   if(flat){
-    const p=toScreen(up.x-zero.x,up.y-zero.y);
+    const p=toScreen(steady.x-zero.x,steady.y-zero.y);
     const x=Math.asin(clamp(p.r,-1,1))/RAD,y=Math.asin(clamp(p.u,-1,1))/RAD;
     return{x,y,deg:Math.hypot(x,y)};
   }
@@ -151,23 +156,34 @@ function read(){
 }
 
 // water: a spring for the tilt, plus a row of linked springs for ripples
-const N=72,h=new Float32Array(N),v=new Float32Array(N);
+const N=72,h=new Float32Array(N),v=new Float32Array(N),next=new Float32Array(N);
+// the last two physics states, blended when drawing so motion is even on any refresh rate
+const before=new Float32Array(N),shownH=new Float32Array(N);
+let angleBefore=0,blend=1;
 let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false,t=0;
 let last={roll:0,x:0,y:0,deg:0};
 
 function step(){
+  before.set(h);angleBefore=angle;smooth();
   t+=1/120;
   const m=read();Object.assign(last,m);
   const target=flat?angle:last.roll;
   spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
+  // tilting pushes the water as one broad slosh, so no sharp ripples are created
+  const push=spin*wallDistance()*.075;
   for(let i=0;i<N;i++){
-    const side=i/(N-1)*2-1;
     const l=h[i?i-1:i],r=h[i<N-1?i+1:i]; // end nodes mirror themselves: a solid wall
-    v[i]+=(l+r-2*h[i])*.2+side*spin*wallDistance()*.11;
-    v[i]*=.996;
+    const lv=v[i?i-1:i],rv=v[i<N-1?i+1:i];
+    next[i]=v[i]+(l+r-2*h[i])*.16
+      +(lv+rv-2*v[i])*.12 // viscosity: neighbours drag each other
+      +Math.sin((i/(N-1)-.5)*Math.PI)*push;
   }
   let mean=0;
-  for(let i=0;i<N;i++){h[i]=clamp(h[i]+v[i],-70,70);mean+=h[i]/N}
+  for(let i=0;i<N;i++){
+    // the harder the wave is pushed past its height, the more gently it is held back
+    v[i]=(next[i]-h[i]*.0004*(1+(h[i]/30)**2*6))*.995;
+    h[i]+=v[i];mean+=h[i]/N;
+  }
   for(let i=0;i<N;i++)h[i]-=mean; // the amount of water stays the same
   mix+=((flat?1:0)-mix)*.05;
   fill+=((started?1:0)-fill)*.025;
@@ -237,7 +253,14 @@ float wave(float x){
   float y=0.;
   for(int i=0;i<${N-1};i++){
     float k=f-float(i);
-    if(k>=0.&&k<=1.)y=mix(h[i],h[i+1],k);
+    if(k>=0.&&k<=1.){
+      // Catmull-Rom spline: no corners where two points meet
+      float a=h[i],b=h[i+1];
+      float p=a,q=b;
+      if(i>0)p=h[i-1];
+      if(i<${N-2})q=h[i+2];
+      y=a+.5*k*(b-p+k*(2.*p-5.*a+4.*b-q+k*(3.*(a-b)+q-p)));
+    }
   }
   return base+y;
 }
@@ -263,8 +286,9 @@ void main(){
   float edge=1.-mixF;
   if(edge>.001){
     float y=wave(l.x),d=l.y-y;
-    if(d>-2.){
+    if(d>-6.){
       float slope=(wave(l.x+4.)-wave(l.x-4.))/8.;
+      d/=sqrt(1.+slope*slope); // true distance to the edge, even where it is steep
       vec2 n=normalize(vec2(c,s)*-slope+down);
       float lens=pow(1.-clamp(d/60.,0.,1.),2.);
       vec3 w=frost(p+n*lens*22.);
@@ -273,7 +297,7 @@ void main(){
       w=mix(w,vec3(.40,.42,.43),exp(-pow(d/1.1,2.))*mix(.35,0.,dark));
       w+=exp(-pow((d-2.4)/1.6,2.))*.75+exp(-d/30.)*.07;
       w*=tint;
-      col=mix(col,w,smoothstep(-1.,1.,d)*edge);
+      col=mix(col,w,smoothstep(-1.2,1.2,d)*edge);
     }
   }
 
@@ -336,6 +360,8 @@ function setup(){
 const wallDistance=()=>Math.min(W/2/Math.max(Math.abs(Math.cos(angle)),.001),H/2/Math.max(Math.abs(Math.sin(angle)),.001));
 function draw(){
   if(gl.isContextLost())return;
+  const tilt=angleBefore+(angle-angleBefore)*blend;
+  for(let i=0;i<N;i++)shownH[i]=before[i]+(h[i]-before[i])*blend;
   if(paintScene()){
     for(const[to,from,k]of[[half,scene,2],[small,half,4]]){
       to.width=Math.max(1,Math.round(W/k));to.height=Math.max(1,Math.round(H/k));
@@ -352,14 +378,14 @@ function draw(){
   gl.uniform2f(U.bubble,W/2+bx,H/2+by);
   gl.uniform2f(U.vel,bvx,bvy);
   gl.uniform1f(U.dpr,dpr);
-  gl.uniform1f(U.angle,angle);
+  gl.uniform1f(U.angle,tilt);
   gl.uniform1f(U.base,(1-fill)*R);
   gl.uniform1f(U.L,wallDistance());
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
   gl.uniform1f(U.dark,dark.matches?1:0);
   gl.uniform3f(U.tint,...mint.map(v=>1+(v-1)*ok));
-  gl.uniform1fv(U.h,h);
+  gl.uniform1fv(U.h,shownH);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 
@@ -506,6 +532,7 @@ let prev=performance.now(),acc=0;
 function frame(now){
   acc+=Math.min(now-prev,100);prev=now;
   while(acc>=1000/120){step();compassStep();pageStep();acc-=1000/120}
+  blend=acc/(1000/120);
   // both pages move together: the level leaves as the compass arrives
   const p=clamp(pos,0,1);
   page.style.translate=`${(1-p)*100}% 0`;
@@ -578,7 +605,7 @@ addEventListener('pointermove',e=>{
 
 $('cal').onclick=()=>{
   if(!live)return note('Set zero needs a tilt sensor.');
-  if(flat){zero.x=up.x;zero.y=up.y}
+  if(flat){zero.x=steady.x;zero.y=steady.y}
   else{const q=Math.PI/2;zero.roll=rawRoll-Math.round(rawRoll/q)*q}
   save();note('Zero set for this position');
 };
