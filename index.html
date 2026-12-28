@@ -34,6 +34,8 @@ button:active{transform:scale(.94)}
 .tools b{font-weight:400;font-size:19px}
 .tools span{font-size:12px;opacity:.6}
 #gate [hidden]{display:none}
+#apk{width:min(100%,360px);padding:15px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:15px;text-decoration:none}
+#apk:not([hidden])~#install{background:none;color:var(--ink);box-shadow:0 0 0 1px #8886}
 #note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
@@ -87,6 +89,7 @@ button:active{transform:scale(.94)}
     <button id="open-level"><b>Level</b><span>Water line and bubble</span></button>
     <button id="open-compass"><b>Compass</b><span>Heading and bearing lock</span></button>
   </div>
+  <a id="apk" href="download/FindThat.apk" download="FindThat.apk">Download Android app</a>
   <button id="install">Install app</button>
   <small id="how" role="status" hidden></small>
 </div>
@@ -525,19 +528,30 @@ function note(text,ms=2500){
 async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)wake()});
 
+// inside the Android app, sensors come from Android itself
+const native=/FindThatApp/.test(navigator.userAgent);
+window.nativeSensors=(x,y,z,north)=>{
+  up={x,y,z};live=true;
+  if(north<0)return; // this phone has no magnetometer
+  const next=(north+((screen.orientation&&screen.orientation.angle)??window.orientation??0)+720)%360;
+  if(heading==null)goal=shown=next;
+  heading=next;
+};
 async function launch(n){
-  const D=window.DeviceOrientationEvent;
+  const D=native?null:window.DeviceOrientationEvent;
   // both calls need the tap, so make them before waiting on either
   const ask=D&&D.requestPermission?D.requestPermission().catch(()=>{}):null;
   const root=document.documentElement,full=root.requestFullscreen||root.webkitRequestFullscreen;
-  if(full&&!document.fullscreenElement)Promise.resolve(full.call(root)).catch(()=>{});
+  if(!native&&full&&!document.fullscreenElement)Promise.resolve(full.call(root)).catch(()=>{});
   if(ask){ // iOS asks for motion access
     const res=await ask;
     if(res!=='granted'){note('Motion access was denied. Allow it in your browser settings, then reload.',6000);return}
   }
-  addEventListener('deviceorientation',onOrient);
-  addEventListener('deviceorientation',onCompass);
-  addEventListener('deviceorientationabsolute',onCompass);
+  if(!native){
+    addEventListener('deviceorientation',onOrient);
+    addEventListener('deviceorientation',onCompass);
+    addEventListener('deviceorientationabsolute',onCompass);
+  }
   setTimeout(()=>{if(heading==null)$('cardinal').textContent='no compass sensor found'},3000);
   go(n);pos=n;posSpeed=0; // open straight on the chosen page
   started=true;$('gate').classList.add('hide');wake();
@@ -552,7 +566,10 @@ let installer=null;
 const installed=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone;
 const ua=navigator.userAgent;
 const ios=/iphone|ipad|ipod/i.test(ua)||(/macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
-if(installed)$('install').hidden=true; // already running as the app
+if(installed||native)$('install').hidden=true; // already running as the app
+if(native||ios)$('apk').hidden=true;
+$('apk').onclick=()=>explain('Downloading. Open FindThat.apk, then allow installs from your browser if Android asks.');
+if(/android/i.test(ua))$('install').hidden=true; // Android gets the real package
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;$('how').hidden=true});
 addEventListener('appinstalled',()=>{installer=null;$('install').hidden=true;explain('Installed. Open FindThat from your app list.')});
 function explain(text){$('how').textContent=text;$('how').hidden=false}
