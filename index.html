@@ -41,8 +41,8 @@ button:active{transform:scale(.94)}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
-#compass::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
-@media (prefers-color-scheme:dark){#compass::before{opacity:.09}}
+#compass::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,var(--ink) 1.3px,transparent 1.8px) center/26px 26px;opacity:.2}
+@media (prefers-color-scheme:dark){#compass::before{opacity:.26}}
 #heading,#dial,#hint{position:relative;z-index:1}
 #heading{font-weight:200;font-size:72px;font-variant-numeric:tabular-nums;letter-spacing:-2px;text-align:center;line-height:1}
 #heading small{display:block;margin-top:8px;font-size:13px;font-weight:400;letter-spacing:3px;text-transform:uppercase;opacity:.6}
@@ -195,7 +195,7 @@ function paintScene(){
   dirty=key;
   ctx.globalAlpha=1;ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
   // a fine dot grid, so the refraction has something to bend
-  ctx.fillStyle=css.ink;ctx.globalAlpha=dark.matches?.09:.16;
+  ctx.fillStyle=css.ink;ctx.globalAlpha=dark.matches?.26:.2;
   for(let x=(W/2)%26;x<W;x+=26)for(let y=(H/2)%26;y<H;y+=26){ctx.beginPath();ctx.arc(x,y,1.3,0,7);ctx.fill()}
   if(mix>.01){
     ctx.globalAlpha=mix*.22;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
