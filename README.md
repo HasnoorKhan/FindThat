@@ -10,6 +10,8 @@ A minimal spirit level for your phone, with a transparent, refracting water effe
 ## Compass
 
 Swipe left for a compass (swipe right to return). It shows **magnetic** north, so hold the phone flat and away from metal.
+Tap the dial to lock the current bearing, then follow the arc back to it; tap again to clear.
+The circle in the middle turns green when the phone is flat.
 If the reading looks wrong, move the phone in a figure of eight to recalibrate.
 
 ## Fullscreen
