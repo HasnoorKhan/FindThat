@@ -1,6 +1,6 @@
 # Level
 
-A minimal spirit level for your phone, with fluid water animation. One file, no dependencies.
+A minimal spirit level for your phone, with a transparent, refracting water effect (WebGL). One file, no dependencies.
 
 - **Phone on its edge:** the water line stays horizontal and the angle shows how far you are from level or plumb.
 - **Phone flat:** a bubble drifts toward the higher side.

@@ -7,13 +7,13 @@
 <meta name="theme-color" content="#0e1113" media="(prefers-color-scheme: dark)">
 <title>Level</title>
 <style>
-:root{--bg:#f4f3ef;--ink:#16191b;--water:#2f7df6;--ok:#17a673;--on:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1113;--ink:#e9eae6;--water:#2a6fdb;--ok:#14966a}}
+:root{--bg:#f4f3ef;--ink:#16191b;--water:#3fa9f5;--ok:#22c58b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1113;--ink:#e9eae6;--water:#3a9be8;--ok:#1fb47e}}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
 nav{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
-button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:var(--bg);color:var(--ink);box-shadow:0 2px 16px #0002;transition:transform .2s,opacity .3s}
+button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:color-mix(in srgb,var(--bg) 45%,transparent);color:var(--ink);box-shadow:inset 0 1px 0 #fff6,0 0 0 1px #fff3,0 4px 20px #0002;-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);transition:transform .2s,opacity .3s}
 button:active{transform:scale(.94)}
 #gate{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);text-align:center;padding:32px;transition:opacity .6s,visibility .6s}
 #gate.hide{opacity:0;visibility:hidden}
@@ -30,15 +30,19 @@ button:active{transform:scale(.94)}
 <div id="gate"><h1>Level</h1><p>Hold the phone on its edge for a water line,<br>or lay it flat for a bubble.</p><button id="start">Start</button></div>
 <script>
 const $=id=>document.getElementById(id);
-const canvas=$('c'),ctx=canvas.getContext('2d');
+const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
+// the scene behind the water is painted in 2D, then refracted by the shader
+const scene=document.createElement('canvas'),ctx=scene.getContext('2d');
+let dpr=1,dirty='';
 const RAD=Math.PI/180;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let W,H,R;
 function resize(){
-  const d=Math.min(devicePixelRatio||1,2);
+  dpr=Math.min(devicePixelRatio||1,2);
   W=innerWidth;H=innerHeight;R=Math.hypot(W,H)/2+40;
-  canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+  canvas.width=scene.width=Math.round(W*dpr);canvas.height=scene.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);dirty='';
 }
 addEventListener('resize',resize);resize();
 
@@ -96,7 +100,7 @@ function step(){
   for(let i=0;i<N;i++)h[i]=clamp(h[i]+v[i],-40,40);
   mix+=((flat?1:0)-mix)*.05;
   fill+=((started?1:0)-fill)*.025;
-  const lim=Math.min(W,H)*.34,k=lim/12; // 12 degrees reaches the edge
+  const lim=Math.min(W,H)*.3,k=lim/12; // 12 degrees reaches the edge
   let tx=flat?m.x*k:0,ty=flat?-m.y*k:0;
   const d=Math.hypot(tx,ty);if(d>lim){tx*=lim/d;ty*=lim/d}
   bvx+=(tx-bx)*.008;bvy+=(ty-by)*.008;bvx*=.9;bvy*=.9;bx+=bvx;by+=bvy;
@@ -109,72 +113,188 @@ function step(){
 let css={};
 function colors(){
   const s=getComputedStyle(document.documentElement);
-  for(const k of['bg','ink','water','ok','on'])css[k]=s.getPropertyValue('--'+k).trim();
+  for(const k of['bg','ink','water','ok'])css[k]=s.getPropertyValue('--'+k).trim();
 }
-colors();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',colors);
+const dark=matchMedia('(prefers-color-scheme:dark)');
+colors();dark.addEventListener('change',colors);
 
-function waterPath(phase,amp,lift){
-  const cx=W/2,cy=H/2,c=Math.cos(angle),s=Math.sin(angle);
-  const P=(x,y)=>[cx+x*c-y*s,cy+x*s+y*c];
-  const base=(1-fill)*R+lift;
-  const path=new Path2D();
-  for(let i=0;i<N;i++){
-    const x=(i/(N-1)*2-1)*R;
-    const y=base+h[i]*amp+Math.sin(x*.018+t*phase)*3.5*amp;
-    path[i?'lineTo':'moveTo'](...P(x,y));
-  }
-  path.lineTo(...P(R,R*2));path.lineTo(...P(-R,R*2));path.closePath();
-  return path;
-}
-
-function label(color){
-  const size=Math.min(W*.24,H*.22,112);
-  ctx.save();ctx.translate(W/2,H/2);
-  if(!flat)ctx.rotate(Math.round(angle/(Math.PI/2))*(Math.PI/2));
-  ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';
-  const y=mix*Math.min(W,H)*.52;
-  ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
-  ctx.fillText(last.deg.toFixed(1)+'°',0,y);
-  ctx.font='400 13px system-ui,-apple-system,sans-serif';
+// ---- background scene ----
+function paintScene(){
+  const size=Math.min(W*.24,H*.22,112),m=Math.min(W,H);
+  const turn=flat?0:Math.round(angle/(Math.PI/2))*(Math.PI/2);
+  const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
+  const key=[text,sub,turn,mix.toFixed(3),css.bg,css.ink].join();
+  if(key===dirty)return false;
+  dirty=key;
+  ctx.globalAlpha=1;ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
+  // a fine dot grid, so the refraction has something to bend
+  ctx.fillStyle=css.ink;ctx.globalAlpha=.16;
+  for(let x=(W/2)%26;x<W;x+=26)for(let y=(H/2)%26;y<H;y+=26){ctx.beginPath();ctx.arc(x,y,1.3,0,7);ctx.fill()}
+  if(mix>.01){
+    ctx.globalAlpha=mix*.22;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
+    for(const r of[m*.42,m*.14+4]){ctx.beginPath();ctx.arc(W/2,H/2,r,0,7);ctx.stroke()}
+  }
+  ctx.globalAlpha=1;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(turn);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  // under the surface, so you read it through the water; below the dial when flat
+  const span=turn%Math.PI?W:H;
+  const y=span*.13*(1-mix)+m*.54*mix;
+  ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
+  ctx.fillText(text,0,y);
+  ctx.font='400 13px system-ui,-apple-system,sans-serif';
   ctx.fillText(sub,0,y+size*(.62-mix*.2));
   ctx.restore();
+  return true;
 }
 
-function circle(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,7)}
+// ---- water shader ----
+const VS=`attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+const FS=`precision highp float;
+uniform sampler2D scene;
+uniform vec2 size,bubble,vel;
+uniform float dpr,angle,base,R,time,mixF,radius,dark;
+uniform float h[${N}];
+uniform vec3 tint;
 
+vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
+// red, green and blue bend by slightly different amounts
+vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).b);}
+
+float wave(float x,float amp,float phase){
+  float f=clamp((x/R+1.)*.5,0.,1.)*${N-1}.;
+  float y=0.;
+  for(int i=0;i<${N-1};i++){
+    float k=f-float(i);
+    if(k>=0.&&k<=1.)y=mix(h[i],h[i+1],k*k*(3.-2.*k));
+  }
+  return base+y*amp+sin(x*.018+time*phase)*3.5*amp+sin(x*.047-time*phase*1.4)*1.2;
+}
+
+float caustic(vec2 p){
+  vec2 q=p*.022;
+  for(int i=1;i<4;i++){
+    float n=float(i);
+    q+=vec2(sin(q.y*1.3+time*.6*n),cos(q.x*1.1-time*.5*n))*.7/n;
+  }
+  return pow(1.-abs(sin(q.x+q.y)),6.);
+}
+
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,size.y*dpr-gl_FragCoord.y)/dpr;
+  vec3 col=look(p);
+  float c=cos(angle),s=sin(angle);
+  vec2 rel=p-size*.5;
+  vec2 l=vec2(rel.x*c+rel.y*s,-rel.x*s+rel.y*c);
+  vec2 down=vec2(-s,c);
+
+  float edge=1.-mixF;
+  if(edge>.001){
+    // far side of the water: a faint second surface
+    float back=l.y-(wave(l.x,1.5,-1.6)-9.);
+    col=mix(col,mix(col,tint,.14)+exp(-abs(back-1.)*.7)*.22,smoothstep(-1.,1.,back)*edge);
+
+    float y=wave(l.x,1.,2.1),d=l.y-y;
+    if(d>-2.){
+      float slope=(wave(l.x+3.,1.,2.1)-y)/3.;
+      vec2 n=normalize(vec2(c,s)*-slope+down);
+      float lens=pow(1.-clamp(d/70.,0.,1.),2.);
+      vec2 ripple=vec2(sin(l.y*.035+time*1.7+l.x*.012),cos(l.x*.029-time*1.3+l.y*.017))*4.;
+      vec2 off=n*lens*34.+ripple*smoothstep(0.,30.,d);
+      vec3 w=bend(p,off);
+      float depth=clamp(d/(size.y*.7),0.,1.);
+      w*=mix(vec3(1.),tint*.8+.2,.28+.5*depth);
+      w=mix(w,tint,.06+.14*depth+.07*dark*(1.-depth*.5));
+      w+=caustic(l+off)*(1.-depth)*mix(.07,.08,dark);
+      // bright meniscus, a shaded band below it, then a soft inner glow
+      w=mix(w,tint*.55,exp(-pow((d-9.)/6.,2.))*.22);
+      w+=exp(-pow((d-1.8)/1.6,2.))*.75+exp(-d/34.)*.1;
+      w+=pow(max(0.,sin(l.x*.011+time*.5)),12.)*exp(-d/12.)*.3;
+      col=mix(col,w,smoothstep(-1.,1.,d)*edge);
+    }
+  }
+
+  if(mixF>.001){
+    // the bubble: a glass lens, stretched along its motion
+    vec2 q=p-bubble;
+    float speed=length(vel);
+    vec2 dir=speed>.001?vel/speed:vec2(1.,0.);
+    float st=min(speed*.03,.18);
+    vec2 e=vec2(dot(q,dir)/(1.+st),dot(q,vec2(-dir.y,dir.x))/(1.-st));
+    float t=length(e)/radius;
+    float sh=length(q-vec2(0.,radius*.28))/radius;
+    col*=1.-.2*exp(-pow(max(sh-.8,0.)*2.6,2.))*step(1.,t)*mixF;
+    if(t<1.04){
+      float z=sqrt(max(0.,1.-t*t));
+      vec3 b=bend(p,-q*(.22+.45*pow(t,4.)));
+      b=mix(b,b*(tint*.7+.3),.55);
+      b=mix(b,tint,.12+.2*t*t);
+      b+=pow(1.-z,2.5)*.55;
+      vec2 g=q/radius;
+      b+=exp(-dot(g-vec2(-.38,-.42),g-vec2(-.38,-.42))*28.)*.9;
+      b+=smoothstep(.55,.95,t)*max(0.,dot(normalize(g+.0001),vec2(.55,.83)))*.3;
+      col=mix(col,b,(1.-smoothstep(.97,1.02,t))*mixF);
+    }
+  }
+  gl_FragColor=vec4(col,1.);
+}`;
+
+let U={};
+function setup(){
+  const prog=gl.createProgram();
+  for(const[type,src]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){
+    const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog,sh);
+  }
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(prog,'a');
+  gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
+  for(const k of['MIN','MAG'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k+'_FILTER'],gl.LINEAR);
+  for(const k of['size','bubble','vel','dpr','angle','base','R','time','mixF','radius','dark','tint','h'])
+    U[k]=gl.getUniformLocation(prog,k);
+  dirty='';
+}
+
+const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 function draw(){
-  ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
-  label(css.ink);
-  const liquid=ok>.5?css.ok:css.water;
-  // edge view: two layers of water, text turns white under the surface
-  ctx.globalAlpha=1-mix;
-  if(mix<.99){
-    ctx.fillStyle=liquid;
-    ctx.globalAlpha=(1-mix)*.3;ctx.fill(waterPath(-1.6,1.5,-9));
-    const front=waterPath(2.1,1,0);
-    ctx.globalAlpha=1-mix;ctx.fill(front);
-    ctx.save();ctx.clip(front);label(css.on);ctx.restore();
-  }
-  // flat view: bubble
-  if(mix>.01){
-    const cx=W/2,cy=H/2,m=Math.min(W,H);
-    ctx.globalAlpha=mix*.2;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
-    circle(cx,cy,m*.42);ctx.stroke();circle(cx,cy,m*.12+4);ctx.stroke();
-    const speed=Math.min(Math.hypot(bvx,bvy)*.03,.18);
-    ctx.save();ctx.translate(cx+bx,cy+by);ctx.rotate(Math.atan2(bvy,bvx));ctx.scale(1+speed,1-speed);
-    ctx.globalAlpha=mix*.9;ctx.fillStyle=liquid;circle(0,0,m*.12);ctx.fill();
-    ctx.restore();
-    ctx.globalAlpha=mix*.55;ctx.fillStyle=css.on;circle(cx+bx-m*.04,cy+by-m*.045,m*.022);ctx.fill();
-  }
-  ctx.globalAlpha=1;
+  if(gl.isContextLost())return;
+  if(paintScene())gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,scene);
+  const a=rgb(css.water),b=rgb(css.ok);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.uniform2f(U.size,W,H);
+  gl.uniform2f(U.bubble,W/2+bx,H/2+by);
+  gl.uniform2f(U.vel,bvx,bvy);
+  gl.uniform1f(U.dpr,dpr);
+  gl.uniform1f(U.angle,angle);
+  gl.uniform1f(U.base,(1-fill)*R);
+  gl.uniform1f(U.R,R);
+  gl.uniform1f(U.time,t%1000);
+  gl.uniform1f(U.mixF,mix);
+  gl.uniform1f(U.radius,Math.min(W,H)*.14);
+  gl.uniform1f(U.dark,dark.matches?1:0);
+  gl.uniform3f(U.tint,...a.map((v,i)=>v+(b[i]-v)*ok));
+  gl.uniform1fv(U.h,h);
+  gl.drawArrays(gl.TRIANGLES,0,3);
 }
+
+if(gl){
+  setup();
+  canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
+  canvas.addEventListener('webglcontextrestored',setup);
+}else $('gate').querySelector('p').textContent='This browser does not support WebGL, which the water needs.';
 
 let prev=performance.now(),acc=0;
 function frame(now){
   acc+=Math.min(now-prev,100);prev=now;
   while(acc>=1000/120){step();acc-=1000/120}
-  draw();requestAnimationFrame(frame);
+  if(gl)draw();requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
