@@ -1,6 +1,6 @@
-# Level
+# FindThat
 
-A minimal spirit level for your phone, with a transparent, refracting water effect (WebGL). One file, no dependencies.
+A minimal spirit level and compass for your phone, with a transparent, refracting water effect (WebGL). Installable, works offline, no dependencies.
 
 - **Phone on its edge:** the water line stays horizontal and the angle shows how far you are from level or plumb.
 - **Phone flat:** a bubble drifts toward the higher side.
@@ -16,12 +16,16 @@ If the reading looks wrong, move the phone in a figure of eight to recalibrate.
 
 ## Fullscreen
 
-Tapping **Start** goes fullscreen. iPhone Safari doesn't allow websites to do this, so there use **Share → Add to Home Screen** and open it from the icon.
+Opening either tool goes fullscreen. iPhone Safari doesn't allow websites to do this, so there use **Share → Add to Home Screen** and open it from the icon.
+
+## Install
+
+On Android, tap **Install app** on the start screen (or use the browser menu). On iPhone, use **Share → Add to Home Screen**.
 
 ## Run
 
 Phones only expose tilt sensors on **HTTPS** pages, so opening `index.html` as a file is not enough.
-Host it on any static HTTPS host (Vercel, Netlify, GitHub Pages), open it on your phone and tap **Start**.
+Host it on any static HTTPS host (Vercel, Netlify, GitHub Pages), open it on your phone and pick **Level** or **Compass**.
 
 It uses the `deviceorientation` API (accelerometer and gyroscope fused by the phone), since a gyroscope alone drifts.
 Accuracy depends on your phone's sensor, so don't rely on it for precision work.

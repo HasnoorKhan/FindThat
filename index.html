@@ -8,7 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Level</title>
+<meta name="apple-mobile-web-app-title" content="FindThat">
+<title>FindThat</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 :root{--bg:#e7e7e5;--ink:#17181a}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#ececea}}
@@ -20,8 +24,14 @@ button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:col
 button:active{transform:scale(.94)}
 #gate{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);text-align:center;padding:32px;transition:opacity .6s,visibility .6s}
 #gate.hide{opacity:0;visibility:hidden}
-#gate h1{font-weight:200;font-size:44px;letter-spacing:-1px}
-#gate button{background:var(--ink);color:var(--bg)}
+#gate img{border-radius:22px;box-shadow:0 0 0 1px #8884}
+#gate h1{font-weight:200;font-size:42px;letter-spacing:-1px;line-height:1}
+#gate p,#gate small{opacity:.6}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,360px);margin:10px 0}
+#gate .tools button{display:flex;flex-direction:column;gap:4px;align-items:center;padding:22px 10px;border-radius:24px;box-shadow:inset 0 1px 0 #fff3,0 0 0 1px #8884,0 8px 30px #0002}
+.tools b{font-weight:400;font-size:19px}
+.tools span{font-size:12px;opacity:.6}
+#gate [hidden]{display:none}
 #note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
@@ -67,7 +77,17 @@ button:active{transform:scale(.94)}
 </section>
 <div id="dots"><button aria-label="Level page" aria-current="true"></button><button aria-label="Compass page"></button></div>
 <div id="note" role="status"></div>
-<div id="gate"><h1>Level</h1><p>Hold the phone on its edge for a water line,<br>or lay it flat for a bubble.<br>Swipe left for the compass.</p><button id="start">Start</button></div>
+<div id="gate">
+  <img src="icons/icon.svg" alt="" width="96" height="96">
+  <h1>FindThat</h1>
+  <p>Pick a tool. Swipe to switch between them.</p>
+  <div class="tools">
+    <button id="open-level"><b>Level</b><span>Water line and bubble</span></button>
+    <button id="open-compass"><b>Compass</b><span>Heading and bearing lock</span></button>
+  </div>
+  <button id="install" hidden>Install app</button>
+  <small id="how" hidden>To install: tap Share, then Add to Home Screen.</small>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
@@ -503,7 +523,7 @@ function note(text,ms=2500){
 async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)wake()});
 
-$('start').onclick=async()=>{
+async function launch(n){
   const D=window.DeviceOrientationEvent;
   // both calls need the tap, so make them before waiting on either
   const ask=D&&D.requestPermission?D.requestPermission().catch(()=>{}):null;
@@ -517,9 +537,26 @@ $('start').onclick=async()=>{
   addEventListener('deviceorientation',onCompass);
   addEventListener('deviceorientationabsolute',onCompass);
   setTimeout(()=>{if(heading==null)$('cardinal').textContent='no compass sensor found'},3000);
+  go(n);pos=n;posSpeed=0; // open straight on the chosen page
   started=true;$('gate').classList.add('hide');wake();
   setTimeout(()=>{if(!live)note('No tilt sensor detected. Move the mouse to preview, or open this on a phone.',6000)},1500);
+}
+$('open-level').onclick=()=>launch(0);
+$('open-compass').onclick=()=>launch(1);
+
+// ---- install ----
+if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+let installer=null;
+const installed=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;$('install').hidden=false});
+addEventListener('appinstalled',()=>{installer=null;$('install').hidden=true});
+$('install').onclick=async()=>{
+  if(!installer)return;
+  installer.prompt();await installer.userChoice;
+  installer=null;$('install').hidden=true;
 };
+// iPhones have no install prompt, so explain it instead
+if(!installed&&/iphone|ipad|ipod/i.test(navigator.userAgent))$('how').hidden=false;
 
 // preview on devices without sensors: move the mouse
 addEventListener('pointermove',e=>{
