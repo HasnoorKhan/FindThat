@@ -1,0 +1,16 @@
+# Level
+
+A minimal spirit level for your phone, with fluid water animation. One file, no dependencies.
+
+- **Phone on its edge:** the water line stays horizontal and the angle shows how far you are from level or plumb.
+- **Phone flat:** a bubble drifts toward the higher side.
+- Turns green and vibrates (where supported) within 0.6°.
+- **Set zero** calibrates against a surface you trust; **Reset** clears it.
+
+## Run
+
+Phones only expose tilt sensors on **HTTPS** pages, so opening `index.html` as a file is not enough.
+Host it on any static HTTPS host (Vercel, Netlify, GitHub Pages), open it on your phone and tap **Start**.
+
+It uses the `deviceorientation` API (accelerometer and gyroscope fused by the phone), since a gyroscope alone drifts.
+Accuracy depends on your phone's sensor, so don't rely on it for precision work.

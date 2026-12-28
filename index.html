@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1113" media="(prefers-color-scheme: dark)">
+<title>Level</title>
+<style>
+:root{--bg:#f4f3ef;--ink:#16191b;--water:#2f7df6;--ok:#17a673;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1113;--ink:#e9eae6;--water:#2a6fdb;--ok:#14966a}}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+nav{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
+button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:var(--bg);color:var(--ink);box-shadow:0 2px 16px #0002;transition:transform .2s,opacity .3s}
+button:active{transform:scale(.94)}
+#gate{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);text-align:center;padding:32px;transition:opacity .6s,visibility .6s}
+#gate.hide{opacity:0;visibility:hidden}
+#gate h1{font-weight:200;font-size:44px;letter-spacing:-1px}
+#gate button{background:var(--ink);color:var(--bg)}
+#note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
+#note.show{opacity:.95}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Spirit level"></canvas>
+<nav><button id="cal">Set zero</button><button id="reset">Reset</button></nav>
+<div id="note" role="status"></div>
+<div id="gate"><h1>Level</h1><p>Hold the phone on its edge for a water line,<br>or lay it flat for a bubble.</p><button id="start">Start</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$('c'),ctx=canvas.getContext('2d');
+const RAD=Math.PI/180;
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let W,H,R;
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;R=Math.hypot(W,H)/2+40;
+  canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize',resize);resize();
+
+// "up" direction in device coordinates (x right, y top, z out of the screen)
+let up={x:0,y:1,z:0},live=false,started=false;
+let zero={x:0,y:0,roll:0};
+try{Object.assign(zero,JSON.parse(localStorage.getItem('level-zero')))}catch(e){}
+const save=()=>{try{localStorage.setItem('level-zero',JSON.stringify(zero))}catch(e){}};
+
+function onOrient(e){
+  if(e.beta==null||e.gamma==null)return;
+  const b=e.beta*RAD,g=e.gamma*RAD;
+  up={x:-Math.cos(b)*Math.sin(g),y:Math.sin(b),z:Math.cos(b)*Math.cos(g)};
+  live=true;
+}
+
+// Convert the device vector to screen right/up, allowing for rotation
+function toScreen(x,y){
+  const a=((screen.orientation&&screen.orientation.angle)??window.orientation??0)*RAD;
+  return{r:x*Math.cos(a)-y*Math.sin(a),u:x*Math.sin(a)+y*Math.cos(a)};
+}
+
+let flat=false,rawRoll=0;
+function read(){
+  if(flat&&Math.abs(up.z)<.64)flat=false;
+  else if(!flat&&Math.abs(up.z)>.77)flat=true;
+  const s=toScreen(up.x,up.y);
+  // near flat the roll direction is meaningless, so keep the last one
+  if(Math.hypot(s.r,s.u)>.25)rawRoll=Math.atan2(s.r,s.u);
+  if(flat){
+    const p=toScreen(up.x-zero.x,up.y-zero.y);
+    const x=Math.asin(clamp(p.r,-1,1))/RAD,y=Math.asin(clamp(p.u,-1,1))/RAD;
+    return{x,y,deg:Math.hypot(x,y)};
+  }
+  const roll=wrap(rawRoll-zero.roll),quarter=Math.PI/2;
+  return{roll,deg:Math.abs(roll-Math.round(roll/quarter)*quarter)/RAD};
+}
+
+// water: a spring for the tilt, plus a row of linked springs for ripples
+const N=72,h=new Float32Array(N),v=new Float32Array(N);
+let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false,t=0;
+let last={roll:0,x:0,y:0,deg:0};
+
+function step(){
+  t+=1/120;
+  const m=read();Object.assign(last,m);
+  const target=flat?angle:last.roll;
+  spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
+  for(let i=0;i<N;i++){
+    const side=i/(N-1)*2-1;
+    const l=h[i?i-1:i],r=h[i<N-1?i+1:i];
+    v[i]+=(l+r-2*h[i])*.12-h[i]*.002+side*spin*2.2;
+    v[i]*=.985;
+  }
+  for(let i=0;i<N;i++)h[i]=clamp(h[i]+v[i],-40,40);
+  mix+=((flat?1:0)-mix)*.05;
+  fill+=((started?1:0)-fill)*.025;
+  const lim=Math.min(W,H)*.34,k=lim/12; // 12 degrees reaches the edge
+  let tx=flat?m.x*k:0,ty=flat?-m.y*k:0;
+  const d=Math.hypot(tx,ty);if(d>lim){tx*=lim/d;ty*=lim/d}
+  bvx+=(tx-bx)*.008;bvy+=(ty-by)*.008;bvx*=.9;bvy*=.9;bx+=bvx;by+=bvy;
+  const level=started&&m.deg<.6;
+  if(level&&!wasLevel&&navigator.vibrate)navigator.vibrate(15);
+  wasLevel=level?true:m.deg>1.2?false:wasLevel;
+  ok+=((level?1:0)-ok)*.06;
+}
+
+let css={};
+function colors(){
+  const s=getComputedStyle(document.documentElement);
+  for(const k of['bg','ink','water','ok','on'])css[k]=s.getPropertyValue('--'+k).trim();
+}
+colors();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',colors);
+
+function waterPath(phase,amp,lift){
+  const cx=W/2,cy=H/2,c=Math.cos(angle),s=Math.sin(angle);
+  const P=(x,y)=>[cx+x*c-y*s,cy+x*s+y*c];
+  const base=(1-fill)*R+lift;
+  const path=new Path2D();
+  for(let i=0;i<N;i++){
+    const x=(i/(N-1)*2-1)*R;
+    const y=base+h[i]*amp+Math.sin(x*.018+t*phase)*3.5*amp;
+    path[i?'lineTo':'moveTo'](...P(x,y));
+  }
+  path.lineTo(...P(R,R*2));path.lineTo(...P(-R,R*2));path.closePath();
+  return path;
+}
+
+function label(color){
+  const size=Math.min(W*.24,H*.22,112);
+  ctx.save();ctx.translate(W/2,H/2);
+  if(!flat)ctx.rotate(Math.round(angle/(Math.PI/2))*(Math.PI/2));
+  ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';
+  const y=mix*Math.min(W,H)*.52;
+  ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
+  ctx.fillText(last.deg.toFixed(1)+'°',0,y);
+  ctx.font='400 13px system-ui,-apple-system,sans-serif';
+  const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
+  ctx.fillText(sub,0,y+size*(.62-mix*.2));
+  ctx.restore();
+}
+
+function circle(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,7)}
+
+function draw(){
+  ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
+  label(css.ink);
+  const liquid=ok>.5?css.ok:css.water;
+  // edge view: two layers of water, text turns white under the surface
+  ctx.globalAlpha=1-mix;
+  if(mix<.99){
+    ctx.fillStyle=liquid;
+    ctx.globalAlpha=(1-mix)*.3;ctx.fill(waterPath(-1.6,1.5,-9));
+    const front=waterPath(2.1,1,0);
+    ctx.globalAlpha=1-mix;ctx.fill(front);
+    ctx.save();ctx.clip(front);label(css.on);ctx.restore();
+  }
+  // flat view: bubble
+  if(mix>.01){
+    const cx=W/2,cy=H/2,m=Math.min(W,H);
+    ctx.globalAlpha=mix*.2;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
+    circle(cx,cy,m*.42);ctx.stroke();circle(cx,cy,m*.12+4);ctx.stroke();
+    const speed=Math.min(Math.hypot(bvx,bvy)*.03,.18);
+    ctx.save();ctx.translate(cx+bx,cy+by);ctx.rotate(Math.atan2(bvy,bvx));ctx.scale(1+speed,1-speed);
+    ctx.globalAlpha=mix*.9;ctx.fillStyle=liquid;circle(0,0,m*.12);ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha=mix*.55;ctx.fillStyle=css.on;circle(cx+bx-m*.04,cy+by-m*.045,m*.022);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+let prev=performance.now(),acc=0;
+function frame(now){
+  acc+=Math.min(now-prev,100);prev=now;
+  while(acc>=1000/120){step();acc-=1000/120}
+  draw();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let noteTimer;
+function note(text,ms=2500){
+  $('note').textContent=text;$('note').classList.add('show');
+  clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('note').classList.remove('show'),ms);
+}
+
+async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)wake()});
+
+$('start').onclick=async()=>{
+  const D=window.DeviceOrientationEvent;
+  if(D&&D.requestPermission){ // iOS asks, and only after a tap
+    let res;try{res=await D.requestPermission()}catch(e){}
+    if(res!=='granted'){note('Motion access was denied. Allow it in your browser settings, then reload.',6000);return}
+  }
+  addEventListener('deviceorientation',onOrient);
+  started=true;$('gate').classList.add('hide');wake();
+  setTimeout(()=>{if(!live)note('No tilt sensor detected. Drag to preview, or open this on a phone.',6000)},1500);
+};
+
+// preview on devices without sensors
+function drag(e){
+  if(live||!started||e.target.closest('button'))return;
+  if(e.type==='pointermove'&&!e.buttons)return;
+  const g=(e.clientX/W-.5)*90*RAD;
+  up={x:-Math.sin(g),y:Math.cos(g),z:0};
+}
+addEventListener('pointerdown',drag);addEventListener('pointermove',drag);
+
+$('cal').onclick=()=>{
+  if(!live)return note('Set zero needs a tilt sensor.');
+  if(flat){zero.x=up.x;zero.y=up.y}
+  else{const q=Math.PI/2;zero.roll=rawRoll-Math.round(rawRoll/q)*q}
+  save();note('Zero set for this position');
+};
+$('reset').onclick=()=>{zero={x:0,y:0,roll:0};save();note('Calibration reset')};
+</script>
+</body>
+</html>
