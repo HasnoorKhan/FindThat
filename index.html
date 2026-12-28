@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#e7e7e5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Level</title>
 <style>
 :root{--bg:#e7e7e5;--ink:#17181a}
@@ -430,8 +433,12 @@ document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)w
 
 $('start').onclick=async()=>{
   const D=window.DeviceOrientationEvent;
-  if(D&&D.requestPermission){ // iOS asks, and only after a tap
-    let res;try{res=await D.requestPermission()}catch(e){}
+  // both calls need the tap, so make them before waiting on either
+  const ask=D&&D.requestPermission?D.requestPermission().catch(()=>{}):null;
+  const root=document.documentElement,full=root.requestFullscreen||root.webkitRequestFullscreen;
+  if(full&&!document.fullscreenElement)Promise.resolve(full.call(root)).catch(()=>{});
+  if(ask){ // iOS asks for motion access
+    const res=await ask;
     if(res!=='granted'){note('Motion access was denied. Allow it in your browser settings, then reload.',6000);return}
   }
   addEventListener('deviceorientation',onOrient);
