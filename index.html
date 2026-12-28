@@ -101,6 +101,7 @@ const $=id=>document.getElementById(id);
 const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
 // the scene behind the water is painted in 2D, then refracted by the shader
 const scene=document.createElement('canvas'),ctx=scene.getContext('2d');
+const half=document.createElement('canvas'),small=document.createElement('canvas');
 let dpr=1,dirty='';
 const RAD=Math.PI/180;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -161,11 +162,13 @@ function step(){
   spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
   for(let i=0;i<N;i++){
     const side=i/(N-1)*2-1;
-    const l=h[i?i-1:i],r=h[i<N-1?i+1:i];
-    v[i]+=(l+r-2*h[i])*.12-h[i]*.002+side*spin*2.2;
-    v[i]*=.985;
+    const l=h[i?i-1:i],r=h[i<N-1?i+1:i]; // end nodes mirror themselves: a solid wall
+    v[i]+=(l+r-2*h[i])*.2+side*spin*wallDistance()*.11;
+    v[i]*=.996;
   }
-  for(let i=0;i<N;i++)h[i]=clamp(h[i]+v[i],-40,40);
+  let mean=0;
+  for(let i=0;i<N;i++){h[i]=clamp(h[i]+v[i],-70,70);mean+=h[i]/N}
+  for(let i=0;i<N;i++)h[i]-=mean; // the amount of water stays the same
   mix+=((flat?1:0)-mix)*.05;
   fill+=((started?1:0)-fill)*.025;
   const lim=Math.min(W,H)*.3,k=lim/12; // 12 degrees reaches the edge
@@ -205,9 +208,9 @@ function paintScene(){
   }
   ctx.globalAlpha=1;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(turn);
   ctx.textAlign='center';ctx.textBaseline='middle';
-  // under the surface, so you read it through the water; below the dial when flat
+  // in the air above the water, so the blur never hides it; below the dial when flat
   const span=turn%Math.PI?W:H;
-  const y=span*.13*(1-mix)+m*.54*mix;
+  const y=-span*.17*(1-mix)+m*.54*mix;
   ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
   ctx.fillText(text,0,y);
   ctx.font='400 13px system-ui,-apple-system,sans-serif';
@@ -219,9 +222,9 @@ function paintScene(){
 // ---- water shader ----
 const VS=`attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 const FS=`precision highp float;
-uniform sampler2D scene;
+uniform sampler2D scene,soft;
 uniform vec2 size,bubble,vel;
-uniform float dpr,angle,base,R,time,mixF,radius,dark;
+uniform float dpr,angle,base,L,mixF,radius,dark;
 uniform float h[${N}];
 uniform vec3 tint;
 
@@ -229,23 +232,24 @@ vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
 // red, green and blue bend by slightly different amounts
 vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).b);}
 
-float wave(float x,float amp,float phase){
-  float f=clamp((x/R+1.)*.5,0.,1.)*${N-1}.;
+float wave(float x){
+  float f=clamp((x/L+1.)*.5,0.,1.)*${N-1}.;
   float y=0.;
   for(int i=0;i<${N-1};i++){
     float k=f-float(i);
-    if(k>=0.&&k<=1.)y=mix(h[i],h[i+1],k*k*(3.-2.*k));
+    if(k>=0.&&k<=1.)y=mix(h[i],h[i+1],k);
   }
-  return base+y*amp+sin(x*.018+time*phase)*3.5*amp+sin(x*.047-time*phase*1.4)*1.2;
+  return base+y;
 }
 
-float caustic(vec2 p){
-  vec2 q=p*.022;
-  for(int i=1;i<4;i++){
-    float n=float(i);
-    q+=vec2(sin(q.y*1.3+time*.6*n),cos(q.x*1.1-time*.5*n))*.7/n;
+vec3 frost(vec2 p){
+  vec3 sum=vec3(0.);float total=0.;
+  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+    float w=exp(-float(i*i+j*j)*.35);
+    sum+=texture2D(soft,clamp((p+vec2(float(i),float(j))*2.2)/size,0.,1.)).rgb*w;
+    total+=w;
   }
-  return pow(1.-abs(sin(q.x+q.y)),6.);
+  return sum/total;
 }
 
 void main(){
@@ -258,39 +262,16 @@ void main(){
 
   float edge=1.-mixF;
   if(edge>.001){
-    // far side of the water: a faint second surface
-    float back=l.y-(wave(l.x,1.5,-1.6)-9.);
-    vec3 far=mix(col*(1.-.035*(1.-dark)),vec3(1.),mix(.25,.04,dark))+exp(-abs(back-1.)*.7)*.3;
-    col=mix(col,far,smoothstep(-1.,1.,back)*edge);
-
-    float y=wave(l.x,1.,2.1),d=l.y-y;
+    float y=wave(l.x),d=l.y-y;
     if(d>-2.){
-      float slope=(wave(l.x+3.,1.,2.1)-y)/3.;
+      float slope=(wave(l.x+4.)-wave(l.x-4.))/8.;
       vec2 n=normalize(vec2(c,s)*-slope+down);
-      float lens=pow(1.-clamp(d/70.,0.,1.),2.);
-      vec2 ripple=vec2(sin(l.y*.035+time*1.7+l.x*.012),cos(l.x*.029-time*1.3+l.y*.017))*4.;
-      vec2 off=n*lens*34.+ripple*smoothstep(0.,30.,d);
-      vec3 w=bend(p,off);
-      float depth=clamp(d/(size.y*.7),0.,1.);
-      vec3 raw=w;
-      // milky clear body, a little denser and shaded with depth
-      w=mix(w,vec3(1.),mix(.42-.2*depth,.075,dark));
-      w*=1.-.075*depth*(1.-dark);
-      // reflections of soft studio lights, sliding with the surface
-      float a1=sin(l.x*.008+l.y*.012+slope*4.+ripple.x*.06+time*.25);
-      float a2=sin(l.x*.015-l.y*.005+slope*6.+ripple.y*.08-time*.18+2.);
-      float shine=pow(max(0.,a1),10.)*.55+pow(max(0.,a2),40.)*.45;
-      w=mix(w,vec3(1.),shine*mix(.85,.14,dark)*(1.-depth*.4));
-      w*=1.-pow(max(0.,-a1),6.)*.07*(1.-dark);
-      w+=caustic(l+off)*(1.-depth)*mix(.09,.045,dark);
-      // keep the reading crisp through the white
-      w=mix(w,raw,(1.-smoothstep(.25,.75,raw.g))*(1.-dark)*.85);
-      // glass edge: dark outline, bright lip, shaded band, inner glow
-      vec3 shade=vec3(.40,.42,.43);
-      w=mix(w,shade,exp(-pow(d/1.1,2.))*mix(.45,0.,dark));
-      w=mix(w,shade,exp(-pow((d-11.)/7.,2.))*mix(.17,.05,dark));
-      w+=exp(-pow((d-2.8)/1.6,2.))*.85+exp(-d/34.)*.09;
-      w+=exp(-pow((d-22.)/2.,2.))*mix(.25,.07,dark)*(.5+.5*a2);
+      float lens=pow(1.-clamp(d/60.,0.,1.),2.);
+      vec3 w=frost(p+n*lens*22.);
+      w=mix(w,vec3(1.),mix(.34,.08,dark));
+      // only the glass edge: a fine outline and a bright lip
+      w=mix(w,vec3(.40,.42,.43),exp(-pow(d/1.1,2.))*mix(.35,0.,dark));
+      w+=exp(-pow((d-2.4)/1.6,2.))*.75+exp(-d/30.)*.07;
       w*=tint;
       col=mix(col,w,smoothstep(-1.,1.,d)*edge);
     }
@@ -324,7 +305,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
-let U={};
+let U={},textures;
 function setup(){
   const prog=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){
@@ -339,17 +320,32 @@ function setup(){
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const a=gl.getAttribLocation(prog,'a');
   gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-  for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
-  for(const k of['MIN','MAG'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k+'_FILTER'],gl.LINEAR);
-  for(const k of['size','bubble','vel','dpr','angle','base','R','time','mixF','radius','dark','tint','h'])
+  textures=[0,1].map(i=>{
+    const tex=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
+    for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
+    for(const k of['MIN','MAG'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k+'_FILTER'],gl.LINEAR);
+    return tex;
+  });
+  gl.uniform1i(gl.getUniformLocation(prog,'soft'),1);
+  for(const k of['size','bubble','vel','dpr','angle','base','mixF','radius','dark','tint','h','L'])
     U[k]=gl.getUniformLocation(prog,k);
   dirty='';
 }
 
+const wallDistance=()=>Math.min(W/2/Math.max(Math.abs(Math.cos(angle)),.001),H/2/Math.max(Math.abs(Math.sin(angle)),.001));
 function draw(){
   if(gl.isContextLost())return;
-  if(paintScene())gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,scene);
+  if(paintScene()){
+    for(const[to,from,k]of[[half,scene,2],[small,half,4]]){
+      to.width=Math.max(1,Math.round(W/k));to.height=Math.max(1,Math.round(H/k));
+      to.getContext('2d').drawImage(from,0,0,to.width,to.height);
+    }
+    [scene,small].forEach((img,i)=>{
+      gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    });
+  }
   const mint=[.82,1,.9];
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.uniform2f(U.size,W,H);
@@ -358,8 +354,7 @@ function draw(){
   gl.uniform1f(U.dpr,dpr);
   gl.uniform1f(U.angle,angle);
   gl.uniform1f(U.base,(1-fill)*R);
-  gl.uniform1f(U.R,R);
-  gl.uniform1f(U.time,t%1000);
+  gl.uniform1f(U.L,wallDistance());
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
   gl.uniform1f(U.dark,dark.matches?1:0);
