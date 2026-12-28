@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1113" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e7e7e5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
 <title>Level</title>
 <style>
-:root{--bg:#f4f3ef;--ink:#16191b;--water:#3fa9f5;--ok:#22c58b}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1113;--ink:#e9eae6;--water:#3a9be8;--ok:#1fb47e}}
+:root{--bg:#e7e7e5;--ink:#17181a}
+@media (prefers-color-scheme:dark){:root{--bg:#101112;--ink:#ececea}}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
@@ -25,7 +25,9 @@ button:active{transform:scale(.94)}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
 #compass::before,#compass::after{content:'';position:absolute;inset:0}
 #compass::before{background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
-#compass::after{background:radial-gradient(circle 38vmin at 38% 43%,var(--water),transparent),radial-gradient(circle 38vmin at 62% 60%,var(--ok),transparent);opacity:.35}
+#compass::after{background:radial-gradient(circle 38vmin at 38% 43%,#fff,transparent),radial-gradient(circle 38vmin at 62% 60%,#fff,transparent);opacity:.8}
+@media (prefers-color-scheme:dark){#compass::after{opacity:.09}}
+#dial::after{content:'';position:absolute;inset:4px;border-radius:50%;pointer-events:none;background:conic-gradient(from 200deg,transparent 0 40deg,#fff6 85deg,transparent 140deg 225deg,#fff3 260deg,transparent 300deg);-webkit-mask:radial-gradient(circle closest-side,transparent 72%,#000 98%);mask:radial-gradient(circle closest-side,transparent 72%,#000 98%)}
 #heading,#dial{z-index:1}
 #heading{position:relative;font-weight:200;font-size:56px;text-align:center;line-height:1.1}
 #heading small{display:block;font-size:13px;font-weight:400}
@@ -132,7 +134,7 @@ function step(){
 let css={};
 function colors(){
   const s=getComputedStyle(document.documentElement);
-  for(const k of['bg','ink','water','ok'])css[k]=s.getPropertyValue('--'+k).trim();
+  for(const k of['bg','ink'])css[k]=s.getPropertyValue('--'+k).trim();
 }
 const dark=matchMedia('(prefers-color-scheme:dark)');
 colors();dark.addEventListener('change',colors);
@@ -211,7 +213,8 @@ void main(){
   if(edge>.001){
     // far side of the water: a faint second surface
     float back=l.y-(wave(l.x,1.5,-1.6)-9.);
-    col=mix(col,mix(col,tint,.14)+exp(-abs(back-1.)*.7)*.22,smoothstep(-1.,1.,back)*edge);
+    vec3 far=mix(col*(1.-.035*(1.-dark)),vec3(1.),mix(.25,.04,dark))+exp(-abs(back-1.)*.7)*.3;
+    col=mix(col,far,smoothstep(-1.,1.,back)*edge);
 
     float y=wave(l.x,1.,2.1),d=l.y-y;
     if(d>-2.){
@@ -222,13 +225,26 @@ void main(){
       vec2 off=n*lens*34.+ripple*smoothstep(0.,30.,d);
       vec3 w=bend(p,off);
       float depth=clamp(d/(size.y*.7),0.,1.);
-      w*=mix(vec3(1.),tint*.8+.2,.28+.5*depth);
-      w=mix(w,tint,.06+.14*depth+.07*dark*(1.-depth*.5));
-      w+=caustic(l+off)*(1.-depth)*mix(.07,.08,dark);
-      // bright meniscus, a shaded band below it, then a soft inner glow
-      w=mix(w,tint*.55,exp(-pow((d-9.)/6.,2.))*.22);
-      w+=exp(-pow((d-1.8)/1.6,2.))*.75+exp(-d/34.)*.1;
-      w+=pow(max(0.,sin(l.x*.011+time*.5)),12.)*exp(-d/12.)*.3;
+      vec3 raw=w;
+      // milky clear body, a little denser and shaded with depth
+      w=mix(w,vec3(1.),mix(.42-.2*depth,.075,dark));
+      w*=1.-.075*depth*(1.-dark);
+      // reflections of soft studio lights, sliding with the surface
+      float a1=sin(l.x*.008+l.y*.012+slope*4.+ripple.x*.06+time*.25);
+      float a2=sin(l.x*.015-l.y*.005+slope*6.+ripple.y*.08-time*.18+2.);
+      float shine=pow(max(0.,a1),10.)*.55+pow(max(0.,a2),40.)*.45;
+      w=mix(w,vec3(1.),shine*mix(.85,.14,dark)*(1.-depth*.4));
+      w*=1.-pow(max(0.,-a1),6.)*.07*(1.-dark);
+      w+=caustic(l+off)*(1.-depth)*mix(.09,.045,dark);
+      // keep the reading crisp through the white
+      w=mix(w,raw,(1.-smoothstep(.25,.75,raw.g))*(1.-dark)*.85);
+      // glass edge: dark outline, bright lip, shaded band, inner glow
+      vec3 shade=vec3(.40,.42,.43);
+      w=mix(w,shade,exp(-pow(d/1.1,2.))*mix(.45,0.,dark));
+      w=mix(w,shade,exp(-pow((d-11.)/7.,2.))*mix(.17,.05,dark));
+      w+=exp(-pow((d-2.8)/1.6,2.))*.85+exp(-d/34.)*.09;
+      w+=exp(-pow((d-22.)/2.,2.))*mix(.25,.07,dark)*(.5+.5*a2);
+      w*=tint;
       col=mix(col,w,smoothstep(-1.,1.,d)*edge);
     }
   }
@@ -246,12 +262,15 @@ void main(){
     if(t<1.04){
       float z=sqrt(max(0.,1.-t*t));
       vec3 b=bend(p,-q*(.22+.45*pow(t,4.)));
-      b=mix(b,b*(tint*.7+.3),.55);
-      b=mix(b,tint,.12+.2*t*t);
-      b+=pow(1.-z,2.5)*.55;
       vec2 g=q/radius;
+      b=mix(b,vec3(1.),mix(.32,.07,dark));
+      b=mix(b,vec3(.40,.42,.43),pow(t,5.)*mix(.5,0.,dark));
+      b+=pow(1.-z,2.5)*.55;
+      // window reflection across the top, plus a sharp glint
+      b+=exp(-pow((t-.74)/.07,2.))*max(0.,dot(normalize(g+.0001),vec2(-.45,-.89))-.35)*1.1;
       b+=exp(-dot(g-vec2(-.38,-.42),g-vec2(-.38,-.42))*28.)*.9;
-      b+=smoothstep(.55,.95,t)*max(0.,dot(normalize(g+.0001),vec2(.55,.83)))*.3;
+      b+=smoothstep(.55,.95,t)*max(0.,dot(normalize(g+.0001),vec2(.55,.83)))*.4;
+      b*=tint;
       col=mix(col,b,(1.-smoothstep(.97,1.02,t))*mixF);
     }
   }
@@ -281,11 +300,10 @@ function setup(){
   dirty='';
 }
 
-const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 function draw(){
   if(gl.isContextLost())return;
   if(paintScene())gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,scene);
-  const a=rgb(css.water),b=rgb(css.ok);
+  const mint=[.82,1,.9];
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.uniform2f(U.size,W,H);
   gl.uniform2f(U.bubble,W/2+bx,H/2+by);
@@ -298,7 +316,7 @@ function draw(){
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
   gl.uniform1f(U.dark,dark.matches?1:0);
-  gl.uniform3f(U.tint,...a.map((v,i)=>v+(b[i]-v)*ok));
+  gl.uniform3f(U.tint,...mint.map(v=>1+(v-1)*ok));
   gl.uniform1fv(U.h,h);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
