@@ -35,7 +35,6 @@ button:active{transform:scale(.94)}
 .tools span{font-size:12px;opacity:.6}
 #gate [hidden]{display:none}
 #apk{width:min(100%,360px);padding:15px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:15px;text-decoration:none}
-#apk:not([hidden])~#install{background:none;color:var(--ink);box-shadow:0 0 0 1px #8886}
 #note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
@@ -89,7 +88,7 @@ button:active{transform:scale(.94)}
     <button id="open-level"><b>Level</b><span>Water line and bubble</span></button>
     <button id="open-compass"><b>Compass</b><span>Heading and bearing lock</span></button>
   </div>
-  <a id="apk" href="download/FindThat.apk" download="FindThat.apk">Download Android app</a>
+  <a id="apk" href="download/FindThat.apk" download="FindThat.apk">Install app</a>
   <button id="install">Install app</button>
   <small id="how" role="status" hidden></small>
 </div>
@@ -562,29 +561,15 @@ $('open-compass').onclick=()=>launch(1);
 
 // ---- install ----
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-let installer=null;
+// "Install app" downloads the Android package. iPhones can't use it, so they get the steps.
 const installed=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone;
 const ua=navigator.userAgent;
 const ios=/iphone|ipad|ipod/i.test(ua)||(/macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
-if(installed||native)$('install').hidden=true; // already running as the app
-if(native||ios)$('apk').hidden=true;
-$('apk').onclick=()=>explain('Downloading. Open FindThat.apk, then allow installs from your browser if Android asks.');
-if(/android/i.test(ua))$('install').hidden=true; // Android gets the real package
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;$('how').hidden=true});
-addEventListener('appinstalled',()=>{installer=null;$('install').hidden=true;explain('Installed. Open FindThat from your app list.')});
+$('apk').hidden=native||ios;
+$('install').hidden=native||!ios||!!installed;
 function explain(text){$('how').textContent=text;$('how').hidden=false}
-$('install').onclick=async()=>{
-  if(installer){
-    installer.prompt();await installer.userChoice;
-    installer=null; // a prompt can only be used once
-    return;
-  }
-  // the browser has not offered a one-tap install, so say where to find it
-  if(/; wv\)|instagram|fban|fbav|whatsapp|telegram|snapchat|linkedin/i.test(ua))explain('This in-app browser cannot install apps. Open the link in Chrome or Safari first.');
-  else if(ios)explain('Tap the Share button, then "Add to Home Screen".');
-  else if(/android/i.test(ua))explain('Open the browser menu (\u22ee), then "Install app" or "Add to Home screen". If FindThat is already installed, open it from your app list.');
-  else explain('Use the install icon in the address bar, or your browser menu. Chrome and Edge support this.');
-};
+$('apk').onclick=()=>explain('Downloading FindThat.apk. Open it on an Android phone, then allow installs from your browser if asked.');
+$('install').onclick=()=>explain('Tap the Share button, then "Add to Home Screen".');
 </script>
 </body>
 </html>
