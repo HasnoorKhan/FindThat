@@ -7,6 +7,11 @@ A minimal spirit level for your phone, with a transparent, refracting water effe
 - Turns green and vibrates (where supported) within 0.6°.
 - **Set zero** calibrates against a surface you trust; **Reset** clears it.
 
+## Compass
+
+Swipe left for a compass (swipe right to return). It shows **magnetic** north, so hold the phone flat and away from metal.
+If the reading looks wrong, move the phone in a figure of eight to recalibrate.
+
 ## Run
 
 Phones only expose tilt sensors on **HTTPS** pages, so opening `index.html` as a file is not enough.
