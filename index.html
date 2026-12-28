@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#e7e7e5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Level</title>
 <style>
 :root{--bg:#e7e7e5;--ink:#17181a}
-@media (prefers-color-scheme:dark){:root{--bg:#101112;--ink:#ececea}}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#ececea}}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
@@ -26,13 +26,23 @@ button:active{transform:scale(.94)}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
-#compass::before{content:'';position:absolute;inset:0}
-#compass::before{background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
-#heading,#dial{z-index:1}
-#heading{position:relative;font-weight:200;font-size:56px;text-align:center;line-height:1.1}
-#heading small{display:block;font-size:13px;font-weight:400}
-#dial{position:relative;width:min(82vw,56vh);aspect-ratio:1}
+#compass::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
+@media (prefers-color-scheme:dark){#compass::before{opacity:.09}}
+#heading,#dial,#hint{position:relative;z-index:1}
+#heading{font-weight:200;font-size:72px;font-variant-numeric:tabular-nums;letter-spacing:-2px;text-align:center;line-height:1}
+#heading small{display:block;margin-top:8px;font-size:13px;font-weight:400;letter-spacing:3px;text-transform:uppercase;opacity:.6}
+#dial{width:min(92vw,52vh);aspect-ratio:1;border-radius:50%;cursor:pointer}
 #dial svg{width:100%;height:100%;fill:var(--ink)}
+#rose line{stroke:var(--ink)}
+.index{stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}
+.cross{fill:none;stroke:var(--ink);stroke-width:.5;opacity:.35}
+#arc{stroke:var(--ink);stroke-width:3;stroke-linecap:round;opacity:.5}
+#mark{fill:var(--ink)}
+#ball{fill:var(--ink);opacity:.18;stroke:var(--ink);stroke-width:.8}
+#hint{font-size:13px;opacity:.6;min-height:1.4em;text-align:center}
+.on #arc{stroke:#34d399;opacity:1}
+.on #mark,.flat0 #ball{fill:#34d399}
+.flat0 #ball{opacity:.7;stroke:#34d399}
 #dots{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
 #dots button{pointer-events:auto;width:24px;height:24px;padding:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;display:grid;place-items:center}
 #dots button::before{content:'';width:7px;height:7px;border-radius:9px;background:var(--ink);opacity:.25;transition:.3s}
@@ -44,7 +54,16 @@ button:active{transform:scale(.94)}
 <nav><button id="cal">Set zero</button><button id="reset">Reset</button></nav>
 <section class="page" id="compass" aria-label="Compass">
   <div id="heading"><span id="bearing">--°</span><small id="cardinal">waiting for compass</small></div>
-  <div id="dial"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g id="rose"></g><path d="M0 -99 L4 -90 L-4 -90Z"/><circle r="2.5"/></svg></div>
+  <div id="dial" role="button" tabindex="0" aria-label="Lock or clear a bearing">
+    <svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <g id="rose"></g><g id="labels"></g>
+      <path id="arc" fill="none"/><circle id="mark" r="3.2" opacity="0"/>
+      <path class="index" d="M0 -91V-72"/>
+      <path class="cross" d="M-24 0H24M0 -24V24"/><circle class="cross" r="11"/>
+      <circle id="ball" r="9"/>
+    </svg>
+  </div>
+  <p id="hint">Tap the dial to lock a bearing</p>
 </section>
 <div id="dots"><button aria-label="Level page" aria-current="true"></button><button aria-label="Compass page"></button></div>
 <div id="note" role="status"></div>
@@ -145,12 +164,12 @@ function paintScene(){
   const turn=flat?0:Math.round(angle/(Math.PI/2))*(Math.PI/2);
   const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
-  const key=[text,sub,turn,mix.toFixed(3),css.bg,css.ink].join();
+  const key=[text,sub,turn,mix.toFixed(3),css.bg,css.ink,dark.matches].join();
   if(key===dirty)return false;
   dirty=key;
   ctx.globalAlpha=1;ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
   // a fine dot grid, so the refraction has something to bend
-  ctx.fillStyle=css.ink;ctx.globalAlpha=.16;
+  ctx.fillStyle=css.ink;ctx.globalAlpha=dark.matches?.09:.16;
   for(let x=(W/2)%26;x<W;x+=26)for(let y=(H/2)%26;y<H;y+=26){ctx.beginPath();ctx.arc(x,y,1.3,0,7);ctx.fill()}
   if(mix>.01){
     ctx.globalAlpha=mix*.22;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
@@ -328,42 +347,95 @@ if(gl){
 }else $('gate').querySelector('p').textContent='This browser does not support WebGL, which the water needs.';
 
 // ---- compass ----
-const rose=$('rose'),NS='http://www.w3.org/2000/svg';
-function add(tag,attrs,text){
+const NS='http://www.w3.org/2000/svg';
+function add(parent,tag,attrs,text){
   const el=document.createElementNS(NS,tag);
   for(const k in attrs)el.setAttribute(k,attrs[k]);
   if(text!=null)el.textContent=text;
-  rose.append(el);
+  $(parent).append(el);return el;
 }
-for(let a=0;a<360;a+=5)add('line',{y1:-88,y2:a%30?-83:-79,transform:`rotate(${a})`,stroke:'currentColor',style:`stroke:var(--ink);opacity:${a%30?.3:.8}`,'stroke-width':.8});
-[['N',0],['E',90],['S',180],['W',270]].forEach(([c,a])=>add('text',{y:-61,transform:`rotate(${a})`,'text-anchor':'middle','font-size':16,'font-weight':300},c));
-for(let a=30;a<360;a+=30)if(a%90)add('text',{y:-66,transform:`rotate(${a})`,'text-anchor':'middle','font-size':8,opacity:.6},a);
-add('path',{d:'M0 -45 L6 0 L-6 0Z',style:'fill:#ef4f4a'});
-add('path',{d:'M0 45 L6 0 L-6 0Z',opacity:.3});
+for(let a=0;a<360;a+=2){
+  const major=a%30===0,mid=a%10===0;
+  add('rose','line',{y1:-86,y2:major?-75:mid?-79:-81,transform:`rotate(${a})`,opacity:major?1:mid?.55:.25,'stroke-width':major?1.4:.6});
+}
+add('rose','path',{d:'M0 -73 L4.5 -65 L-4.5 -65Z',style:'fill:#ff453a'});
+// labels orbit with the dial but always stay upright
+const labels=[];
+const label2=(a,r,text,size,extra)=>labels.push({a,r,el:add('labels','text',{'text-anchor':'middle','dominant-baseline':'central','font-size':size,...extra},text)});
+['N','E','S','W'].forEach((c,i)=>label2(i*90,52,c,15,i?{}:{style:'fill:#ff453a','font-weight':600}));
+for(let a=0;a<360;a+=30)label2(a,94,a,6.5,{opacity:.6});
 
-let heading=null,shown=0,turnSpeed=0;
+let heading=null,goal=0,shown=0,turnSpeed=0,drawn=null,lock=null,onTarget=false;
 function onCompass(e){
   let deg=null;
   if(typeof e.webkitCompassHeading==='number')deg=e.webkitCompassHeading; // iOS
-  else if(e.absolute&&e.alpha!=null)deg=360-e.alpha;                      // alpha measured from north
+  else if(e.absolute&&e.alpha!=null){
+    // tilt compensated: blend the phone's top edge and its back, so it works flat or upright
+    const a=e.alpha*RAD,b=(e.beta||0)*RAD,g=(e.gamma||0)*RAD;
+    const east=-Math.cos(b)*Math.sin(a)-Math.cos(a)*Math.sin(g)-Math.sin(a)*Math.sin(b)*Math.cos(g);
+    const north=Math.cos(b)*Math.cos(a)-Math.sin(a)*Math.sin(g)+Math.cos(a)*Math.sin(b)*Math.cos(g);
+    deg=Math.hypot(east,north)>.1?Math.atan2(east,north)/RAD:360-e.alpha;
+  }
   if(deg==null)return;
   const turned=(screen.orientation&&screen.orientation.angle)??window.orientation??0;
-  heading=(deg+turned+360)%360;
+  const next=(deg+turned+720)%360;
+  if(heading==null)goal=shown=next;
+  heading=next;
 }
+const delta=(to,from)=>((to-from)%360+540)%360-180;
+const norm=d=>((Math.round(d)%360)+360)%360;
 const names=['North','North-east','East','South-east','South','South-west','West','North-west'];
 function compassStep(){
   if(heading==null)return;
-  // spring toward the heading, always taking the short way round
-  turnSpeed+=(((heading-shown)%360+540)%360-180)*.004;
-  turnSpeed*=.9;shown+=turnSpeed;
+  // filter sensor jitter: tiny wobbles are damped hard, real turns follow quickly
+  const diff=delta(heading,goal);
+  goal+=diff*Math.min(.15,.008+Math.abs(diff)*.004);
+  turnSpeed+=delta(goal,shown)*.01;turnSpeed*=.82;shown+=turnSpeed;
 }
 function compassDraw(){
-  if(heading==null)return;
-  rose.setAttribute('transform',`rotate(${-shown})`);
-  const d=((Math.round(shown)%360)+360)%360;
-  $('bearing').textContent=d+'°';
-  $('cardinal').textContent=names[Math.round(d/45)%8];
+  // flatness bubble
+  const s=toScreen(up.x,up.y);
+  let x=s.r*60,y=-s.u*60;
+  const d=Math.hypot(x,y);if(d>24){x*=24/d;y*=24/d}
+  const level=up.z>.995,tilted=live&&up.z<.8;
+  $('ball').setAttribute('cx',x.toFixed(2));$('ball').setAttribute('cy',y.toFixed(2));
+  page.classList.toggle('flat0',live&&level);
+  if(heading==null){if(drawn==null){drawn=0;place(0)}return}
+  const now=norm(shown);
+  if(drawn==null||Math.abs(shown-drawn)>.05){
+    if(target&&drawn!=null&&Math.abs(delta(shown,0))<30&&Math.sign(delta(shown,0))!==Math.sign(delta(drawn,0))&&navigator.vibrate)navigator.vibrate(12);
+    drawn=shown;place(shown);
+  }
+  $('bearing').textContent=now+'°';
+  $('cardinal').textContent=names[Math.round(now/45)%8];
+  let hint=tilted?'Lay the phone flat for a better reading':'Tap the dial to lock a bearing';
+  const off=lock==null?0:delta(lock,shown);
+  const hit=lock!=null&&Math.abs(off)<2;
+  if(lock!=null){
+    hint=hit?`On bearing ${lock}°`:`${lock}° locked · turn ${Math.round(Math.abs(off))}° ${off>0?'right':'left'}`;
+    const at=a=>`${(83*Math.sin(a*RAD)).toFixed(2)} ${(-83*Math.cos(a*RAD)).toFixed(2)}`;
+    $('arc').setAttribute('d',`M${at(0)}A83 83 0 0 ${off>0?1:0} ${at(off)}`);
+    const[mx,my]=at(off).split(' ');$('mark').setAttribute('cx',mx);$('mark').setAttribute('cy',my);
+  }else $('arc').setAttribute('d','');
+  $('mark').setAttribute('opacity',lock==null?0:1);
+  page.classList.toggle('on',hit);
+  if(hit&&!onTarget&&target&&navigator.vibrate)navigator.vibrate([15,60,15]);
+  onTarget=hit;
+  $('hint').textContent=hint;
 }
+function place(h){
+  $('rose').setAttribute('transform',`rotate(${-h})`);
+  for(const l of labels){
+    const a=(l.a-h)*RAD;
+    l.el.setAttribute('x',(l.r*Math.sin(a)).toFixed(2));l.el.setAttribute('y',(-l.r*Math.cos(a)).toFixed(2));
+  }
+}
+function toggleLock(){
+  if(heading==null)return;
+  lock=lock==null?norm(shown):null;onTarget=lock!=null;
+  if(navigator.vibrate)navigator.vibrate(20);
+}
+$('dial').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleLock()}});
 
 // ---- swipe between pages ----
 const page=$('compass'),dots=$('dots').children;
@@ -378,7 +450,7 @@ go(0);
 addEventListener('keydown',e=>{if(started&&e.key==='ArrowRight')go(1);if(started&&e.key==='ArrowLeft')go(0)});
 addEventListener('pointerdown',e=>{
   if(!started||!e.isPrimary||e.target.closest('button'))return;
-  swipe={x:e.clientX,y:e.clientY,from:pos,lastX:e.clientX,time:e.timeStamp,speed:0,on:false};
+  swipe={dial:!!e.target.closest('#dial'),x:e.clientX,y:e.clientY,from:pos,lastX:e.clientX,time:e.timeStamp,speed:0,on:false};
 });
 addEventListener('pointermove',e=>{
   if(!swipe||!e.isPrimary)return;
@@ -396,7 +468,7 @@ function release(e){
   if(swipe.on){
     const flick=e.timeStamp-swipe.time<100&&Math.abs(swipe.speed)>.4;
     go(flick?(swipe.speed<0?1:0):Math.round(pos));
-  }
+  }else if(swipe.dial&&e.type==='pointerup'&&Math.hypot(e.clientX-swipe.x,e.clientY-swipe.y)<10)toggleLock();
   swipe=null;
 }
 addEventListener('pointerup',release);addEventListener('pointercancel',release);
