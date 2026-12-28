@@ -20,7 +20,7 @@ Opening either tool goes fullscreen. iPhone Safari doesn't allow websites to do 
 
 ## Install
 
-On Android, tap **Install app** on the start screen (or use the browser menu). On iPhone, use **Share → Add to Home Screen**.
+Tap **Install app** on the start screen. Where the browser has no one-tap install, it shows the steps. On iPhone, use **Share → Add to Home Screen**.
 
 ## Run
 
