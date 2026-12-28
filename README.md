@@ -22,6 +22,11 @@ Opening either tool goes fullscreen. iPhone Safari doesn't allow websites to do 
 
 Tap **Install app** on the start screen. Where the browser has no one-tap install, it shows the steps. On iPhone, use **Share → Add to Home Screen**.
 
+## Android app
+
+The start screen offers `download/FindThat.apk`, a WebView app with the page bundled in. It reads Android's sensors directly, works offline, is always dark and needs Android 8 or newer.
+Rebuild it with `android/build.sh` after changing `index.html`. Updates must be signed with the same keystore, which is **not** in this repo.
+
 ## Run
 
 Phones only expose tilt sensors on **HTTPS** pages, so opening `index.html` as a file is not enough.
