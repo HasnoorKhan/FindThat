@@ -21,9 +21,12 @@ button:active{transform:scale(.94)}
 #gate button{background:var(--ink);color:var(--bg)}
 #note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #note.show{opacity:.95}
-.page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;box-shadow:-20px 0 50px #0001;overflow:hidden}
+.page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
-#compass::before{content:'';position:absolute;width:90vmin;height:90vmin;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--water),transparent 55%),radial-gradient(circle at 70% 72%,var(--ok),transparent 55%);filter:blur(50px);opacity:.4}
+#compass::before,#compass::after{content:'';position:absolute;inset:0}
+#compass::before{background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
+#compass::after{background:radial-gradient(circle 38vmin at 38% 43%,var(--water),transparent),radial-gradient(circle 38vmin at 62% 60%,var(--ok),transparent);opacity:.35}
+#heading,#dial{z-index:1}
 #heading{position:relative;font-weight:200;font-size:56px;text-align:center;line-height:1.1}
 #heading small{display:block;font-size:13px;font-weight:400}
 #dial{position:relative;width:min(82vw,56vh);aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#ffffff55,#ffffff08 55%,#ffffff22);box-shadow:inset 0 2px 1px #fff9,inset 0 -2px 1px #fff5,inset 0 0 30px #fff3,0 20px 50px #0003;-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}
@@ -390,9 +393,11 @@ let prev=performance.now(),acc=0;
 function frame(now){
   acc+=Math.min(now-prev,100);prev=now;
   while(acc>=1000/120){step();compassStep();pageStep();acc-=1000/120}
-  page.style.translate=`${(1-clamp(pos,0,1))*100}% 0`;
-  $('cal').parentNode.style.opacity=1-clamp(pos,0,1);
-  $('cal').parentNode.style.visibility=pos>.99?'hidden':'visible';
+  // both pages move together: the level leaves as the compass arrives
+  const p=clamp(pos,0,1);
+  page.style.translate=`${(1-p)*100}% 0`;
+  canvas.style.translate=$('cal').parentNode.style.translate=`${-p*100}% 0`;
+  $('cal').parentNode.style.visibility=p>.99?'hidden':'visible';
   if(pos<.999&&gl)draw(); // skip the water while it is fully covered
   if(pos>.001)compassDraw();
   requestAnimationFrame(frame);
