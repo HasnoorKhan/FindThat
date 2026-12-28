@@ -23,15 +23,12 @@ button:active{transform:scale(.94)}
 #note.show{opacity:.95}
 .page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
-#compass::before,#compass::after{content:'';position:absolute;inset:0}
+#compass::before{content:'';position:absolute;inset:0}
 #compass::before{background:radial-gradient(circle,var(--ink) 1.1px,transparent 1.6px) center/26px 26px;opacity:.16}
-#compass::after{background:radial-gradient(circle 38vmin at 38% 43%,#fff,transparent),radial-gradient(circle 38vmin at 62% 60%,#fff,transparent);opacity:.8}
-@media (prefers-color-scheme:dark){#compass::after{opacity:.09}}
-#dial::after{content:'';position:absolute;inset:4px;border-radius:50%;pointer-events:none;background:conic-gradient(from 200deg,transparent 0 40deg,#fff6 85deg,transparent 140deg 225deg,#fff3 260deg,transparent 300deg);-webkit-mask:radial-gradient(circle closest-side,transparent 72%,#000 98%);mask:radial-gradient(circle closest-side,transparent 72%,#000 98%)}
 #heading,#dial{z-index:1}
 #heading{position:relative;font-weight:200;font-size:56px;text-align:center;line-height:1.1}
 #heading small{display:block;font-size:13px;font-weight:400}
-#dial{position:relative;width:min(82vw,56vh);aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#ffffff55,#ffffff08 55%,#ffffff22);box-shadow:inset 0 2px 1px #fff9,inset 0 -2px 1px #fff5,inset 0 0 30px #fff3,0 20px 50px #0003;-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}
+#dial{position:relative;width:min(82vw,56vh);aspect-ratio:1}
 #dial svg{width:100%;height:100%;fill:var(--ink)}
 #dots{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
 #dots button{pointer-events:auto;width:24px;height:24px;padding:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;display:grid;place-items:center}
