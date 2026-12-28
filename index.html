@@ -17,6 +17,8 @@
 :root{--bg:#e7e7e5;--ink:#17181a}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#ececea}}
 *{margin:0;padding:0;box-sizing:border-box}
+*{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+:focus:not(:focus-visible){outline:none}
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
 nav{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
@@ -570,6 +572,20 @@ $('install').hidden=native||!ios||!!installed;
 function explain(text){$('how').textContent=text;$('how').hidden=false}
 $('apk').onclick=()=>explain('Downloading FindThat.apk. Open it on an Android phone, then allow installs from your browser if asked.');
 $('install').onclick=()=>explain('Tap the Share button, then "Add to Home Screen".');
+// preview on devices without sensors: move the mouse
+addEventListener('pointermove',e=>{
+  if(live||!started||target||e.pointerType!=='mouse'||e.buttons)return;
+  const g=(e.clientX/W-.5)*90*RAD;
+  up={x:-Math.sin(g),y:Math.cos(g),z:0};
+});
+
+$('cal').onclick=()=>{
+  if(!live)return note('Set zero needs a tilt sensor.');
+  if(flat){zero.x=up.x;zero.y=up.y}
+  else{const q=Math.PI/2;zero.roll=rawRoll-Math.round(rawRoll/q)*q}
+  save();note('Zero set for this position');
+};
+$('reset').onclick=()=>{zero={x:0,y:0,roll:0};save();note('Calibration reset')};
 </script>
 </body>
 </html>
