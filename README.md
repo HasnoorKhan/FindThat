@@ -4,7 +4,7 @@ A minimal spirit level for your phone, with a transparent, refracting water effe
 
 - **Phone on its edge:** the water line stays horizontal and the angle shows how far you are from level or plumb.
 - **Phone flat:** a bubble drifts toward the higher side.
-- Turns green and vibrates (where supported) within 0.6°.
+- Picks up a faint mint tint and vibrates (where supported) within 0.6°.
 - **Set zero** calibrates against a surface you trust; **Reset** clears it.
 
 ## Compass
