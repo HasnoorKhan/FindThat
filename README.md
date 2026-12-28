@@ -20,7 +20,7 @@ Opening either tool goes fullscreen. iPhone Safari doesn't allow websites to do 
 
 ## Install
 
-Tap **Install app** on the start screen. Where the browser has no one-tap install, it shows the steps. On iPhone, use **Share → Add to Home Screen**.
+**Install app** on the start screen downloads the Android APK. On iPhone it shows how to use **Share → Add to Home Screen**.
 
 ## Android app
 
