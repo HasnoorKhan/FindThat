@@ -186,7 +186,7 @@ const dark=matchMedia('(prefers-color-scheme:dark)');
 colors();dark.addEventListener('change',colors);
 
 // ---- fluid: a FLIP particle simulation; lengths are in grid cells, the outer ring of cells is wall ----
-const G=130,RAD_P=.3;
+const G=130,RAD_P=.3,SKIN=8; // SKIN: how far the drawn surface sits above the top particles
 let F=null;
 function makeFluid(){
   const nx=Math.round(W/Math.max(10,Math.sqrt(W*H)/44))+2;
@@ -301,6 +301,23 @@ function fluidStep(dt,gx,gy,drag){
   transfer(0,true);transfer(1,true);solve();transfer(0,false);transfer(1,false);
 }
 
+// Height of the surface along "down", in screen px from the centre (negative is higher).
+// The screen is sliced into columns; the top particle of each gives the surface, and the median ignores drops.
+let level=0;
+function measureLevel(down){
+  const{p,num,nx,ny}=F,lo=1+RAD_P,kx=W/(nx-2-2*RAD_P),ky=H/(ny-2-2*RAD_P);
+  const dx=-Math.sin(down),dy=Math.cos(down),cell=Math.max(kx,ky),wide=cell*1.2;
+  const top=new Map();
+  for(let i=0;i<2*num;i+=2){
+    const x=(p[i]-lo)*kx-W/2,y=(p[i+1]-lo)*ky-H/2,q=x*dx+y*dy,col=Math.round((x*dy-y*dx)/wide);
+    const best=top.get(col);
+    if(!best||q<best.q)top.set(col,{q,x,y});
+  }
+  // a column whose top sits on a screen edge is full, so it says nothing about the surface
+  const found=[...top.values()].filter(t=>Math.abs(t.x)<W/2-cell&&Math.abs(t.y)<H/2-cell).map(t=>t.q).sort((a,b)=>a-b);
+  return found.length?found[found.length>>1]:null;
+}
+
 // throw the water near a tap upward
 function splash(px,py){
   if(!F||flat)return;
@@ -331,6 +348,9 @@ function waterStep(){
   calm+=((still?1:0)-calm)*(still?.025:.3);
   fluidStep(1/60,-Math.sin(down)*G+jolt.x*push,Math.cos(down)*G+jolt.y*push,(force<.7?.993:1)-.035*calm);
   jolt.x*=.8;jolt.y*=.8;
+  const found=measureLevel(down);
+  // follow the water freely while it moves, then hold almost still once it has settled
+  if(found!==null)level+=(found-SKIN-level)*(.2-.18*calm);
 }
 
 // ---- background scene ----
@@ -380,7 +400,7 @@ void main(){
 const FS=`precision highp float;
 uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
-uniform float dpr,angle,mixF,radius,dark,calm,fill;
+uniform float dpr,angle,mixF,radius,dark,calm,fill,surface;
 uniform vec3 tint;
 
 vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
@@ -390,7 +410,7 @@ vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).
 // how much water is at a point; .5 is its surface
 float water(vec2 p){
   vec2 loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).rg;
-  float level=clamp(.5+dot(p-size*.5,vec2(-sin(angle),cos(angle)))/26.,0.,1.);
+  float level=clamp(.5+(dot(p-size*.5,vec2(-sin(angle),cos(angle)))-surface)/26.,0.,1.);
   return mix(min(loose.r+loose.g,1.),level,calm)*fill;
 }
 
@@ -489,7 +509,7 @@ function setup(){
   gl.uniform1i(gl.getUniformLocation(prog,'soft'),1);
   gl.uniform1i(gl.getUniformLocation(prog,'field'),2);
   fbo=gl.createFramebuffer();fieldW=fieldH=0;
-  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','calm','fill','tint'])
+  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','calm','fill','surface','tint'])
     U[k]=gl.getUniformLocation(prog,k);
   dirty='';
 }
@@ -568,6 +588,7 @@ function draw(){
   gl.uniform1f(U.dpr,dpr);
   gl.uniform1f(U.angle,flat?angle:last.roll);
   gl.uniform1f(U.calm,calm);
+  gl.uniform1f(U.surface,level);
   gl.uniform1f(U.fill,started?1:0);
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
