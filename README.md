@@ -1,40 +1,47 @@
 # FindThat
 
-A minimal spirit level and compass for your phone, with a transparent, refracting water effect (WebGL). Installable, works offline, no dependencies.
+A minimal spirit level and compass for your phone, with real-time liquid water. Android app and installable web app, works offline, no dependencies.
 
-- **Phone on its edge:** the water line stays horizontal and the angle shows how far you are from level or plumb.
+**[Open the web app](https://water-level-xi.vercel.app)** · **[Download the Android app](download/FindThat.apk?raw=true)**
+
+<p>
+  <img src="screenshots/level.png" width="260" alt="Spirit level with water">
+  <img src="screenshots/compass.png" width="260" alt="Compass">
+</p>
+
+## Level
+
+- **Phone on its edge:** the water stays horizontal and the angle shows how far you are from level or plumb.
 - **Phone flat:** a bubble drifts toward the higher side.
-- Picks up a faint mint tint and vibrates (where supported) within 0.6°.
+- Turns faint mint and vibrates (where supported) within 0.6°.
 - **Set zero** calibrates against a surface you trust; **Reset** clears it.
 
 ## Water
 
-A FLIP particle simulation: tilt or shake to move the water. Particles cohere, so it has surface tension and forms drops. When it comes to rest it settles exactly onto the true level.
+A FLIP particle simulation with surface tension, drawn in WebGL. Tilt or shake the phone to move it. At rest it settles onto the true level.
 
 ## Compass
 
-Swipe left for a compass (swipe right to return). It shows **magnetic** north, so hold the phone flat and away from metal.
-Tap the dial to lock the current bearing, then follow the arc back to it; tap again to clear.
-The circle in the middle turns green when the phone is flat.
-If the reading looks wrong, move the phone in a figure of eight to recalibrate.
-
-## Fullscreen
-
-Opening either tool goes fullscreen. iPhone Safari doesn't allow websites to do this, so there use **Share → Add to Home Screen** and open it from the icon.
+Swipe left for the compass, right to return. It shows **magnetic** north, so hold the phone flat and away from metal.
+Tap the dial to lock a bearing and tap again to clear it. The centre circle turns green when the phone is flat.
+If the reading looks wrong, move the phone in a figure of eight.
 
 ## Install
 
-**Install app** on the start screen downloads the Android APK. On iPhone it shows how to use **Share → Add to Home Screen**.
+**Android 8 or newer:** download [FindThat.apk](download/FindThat.apk?raw=true) (version 1.14) or tap **Install app** on the web start screen. Allow installs from your browser if Android asks.
 
-## Android app
+**iPhone:** open the web app in Safari, then **Share → Add to Home Screen**. This also gives fullscreen, which Safari doesn't allow for ordinary pages.
 
-The start screen offers `download/FindThat.apk`, a WebView app with the page bundled in. It reads Android's sensors directly, works offline, is always dark and needs Android 8 or newer.
-Rebuild it with `android/build.sh` after changing `index.html`. Updates must be signed with the same keystore, which is **not** in this repo.
+## Develop
 
-## Run
+The whole app is `index.html`. Phones only expose tilt sensors on **HTTPS** pages, so serve it from a static HTTPS host.
 
-Phones only expose tilt sensors on **HTTPS** pages, so opening `index.html` as a file is not enough.
-Host it on any static HTTPS host (Vercel, Netlify, GitHub Pages), open it on your phone and pick **Level** or **Compass**.
+The Android app is a WebView with the page bundled in, fed by Android's own sensors. Rebuild it after changing `index.html`:
 
-It uses the `deviceorientation` API (accelerometer and gyroscope fused by the phone), since a gyroscope alone drifts.
-Accuracy depends on your phone's sensor, so don't rely on it for precision work.
+```sh
+KEYSTORE=path/to/key KEYPASS=password VERSION=15 sh android/build.sh
+```
+
+Updates must be signed with the same keystore, which is **not** in this repo.
+
+Accuracy depends on your phone's sensors, so don't rely on it for precision work.
