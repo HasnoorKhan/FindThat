@@ -106,10 +106,10 @@ let dpr=1,dirty='';
 const RAD=Math.PI/180;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-let W,H,R;
+let W,H;
 function resize(){
   dpr=Math.min(devicePixelRatio||1,2);
-  W=innerWidth;H=innerHeight;R=Math.hypot(W,H)/2+40;
+  W=innerWidth;H=innerHeight;
   canvas.width=scene.width=Math.round(W*dpr);canvas.height=scene.height=Math.round(H*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);dirty='';
 }
@@ -156,12 +156,11 @@ function read(){
 }
 
 // the angle follows the phone on a spring
-let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false,t=0;
+let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false;
 let last={roll:0,x:0,y:0,deg:0};
 
 function step(){
   smooth();
-  t+=1/120;
   const m=read();Object.assign(last,m);
   const target=flat?angle:last.roll;
   spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
@@ -489,7 +488,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
-let U={},textures,main,drops,blur,quad,cloud,field,fbo,fieldW=0,fieldH=0;
+let U={},textures,main,drops,blur,quad,cloud,fbo,fieldW=0,fieldH=0;
 function program(vs,fs){
   const prog=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
@@ -596,7 +595,6 @@ function draw(){
   gl.uniform2f(U.vel,bvx,bvy);
   gl.uniform1f(U.dpr,dpr);
   gl.uniform1f(U.angle,flat?angle:last.roll);
-  
   gl.uniform1f(U.fill,started?1:0);
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
