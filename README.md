@@ -7,6 +7,10 @@ A minimal spirit level and compass for your phone, with a transparent, refractin
 - Picks up a faint mint tint and vibrates (where supported) within 0.6°.
 - **Set zero** calibrates against a surface you trust; **Reset** clears it.
 
+## Water
+
+A FLIP particle simulation: tilt, shake or tap to splash. When it comes to rest it settles exactly onto the true level.
+
 ## Compass
 
 Swipe left for a compass (swipe right to return). It shows **magnetic** north, so hold the phone flat and away from metal.

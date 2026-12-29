@@ -47,6 +47,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         super.onResume();
         web.onResume();
         hasGravity = hasMagnet = false;
+        listen(Sensor.TYPE_LINEAR_ACCELERATION); // shaking splashes the water
         fused = listen(Sensor.TYPE_ROTATION_VECTOR);
         if (!fused) { // phones without a fused sensor
             listen(Sensor.TYPE_ACCELEROMETER);
@@ -63,6 +64,11 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent event) {
+        if (event.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) {
+            web.evaluateJavascript(String.format(Locale.US, "window.nativeShake&&nativeShake(%.2f,%.2f)",
+                    event.values[0], event.values[1]), null);
+            return;
+        }
         if (fused) {
             SensorManager.getRotationMatrixFromVector(rotation, event.values);
             send(rotation[6], rotation[7], rotation[8], heading());
