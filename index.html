@@ -87,7 +87,7 @@ button:active{transform:scale(.94)}
 <div id="gate">
   <img src="icons/icon.svg" alt="" width="96" height="96">
   <h1>FindThat</h1>
-  <p>Pick a tool. Swipe to switch between them.</p>
+  <p>Pick a tool. Swipe to switch between them.<br>Tap or shake to splash.</p>
   <div class="tools">
     <button id="open-level"><b>Level</b><span>Water line and bubble</span></button>
     <button id="open-compass"><b>Compass</b><span>Heading and bearing lock</span></button>
@@ -155,36 +155,16 @@ function read(){
   return{roll,deg:Math.abs(roll-Math.round(roll/quarter)*quarter)/RAD};
 }
 
-// water: a spring for the tilt, plus a row of linked springs for ripples
-const N=72,h=new Float32Array(N),v=new Float32Array(N),next=new Float32Array(N);
-// the last two physics states, blended when drawing so motion is even on any refresh rate
-const before=new Float32Array(N),shownH=new Float32Array(N);
-let angleBefore=0,blend=1;
+// the angle follows the phone on a spring
 let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false,t=0;
 let last={roll:0,x:0,y:0,deg:0};
 
 function step(){
-  before.set(h);angleBefore=angle;smooth();
+  smooth();
   t+=1/120;
   const m=read();Object.assign(last,m);
   const target=flat?angle:last.roll;
   spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
-  // tilting pushes the water as one broad slosh, so no sharp ripples are created
-  const push=spin*wallDistance()*.075;
-  for(let i=0;i<N;i++){
-    const l=h[i?i-1:i],r=h[i<N-1?i+1:i]; // end nodes mirror themselves: a solid wall
-    const lv=v[i?i-1:i],rv=v[i<N-1?i+1:i];
-    next[i]=v[i]+(l+r-2*h[i])*.16
-      +(lv+rv-2*v[i])*.12 // viscosity: neighbours drag each other
-      +Math.sin((i/(N-1)-.5)*Math.PI)*push;
-  }
-  let mean=0;
-  for(let i=0;i<N;i++){
-    // the harder the wave is pushed past its height, the more gently it is held back
-    v[i]=(next[i]-h[i]*.0004*(1+(h[i]/30)**2*6))*.995;
-    h[i]+=v[i];mean+=h[i]/N;
-  }
-  for(let i=0;i<N;i++)h[i]-=mean; // the amount of water stays the same
   mix+=((flat?1:0)-mix)*.05;
   fill+=((started?1:0)-fill)*.025;
   const lim=Math.min(W,H)*.3,k=lim/12; // 12 degrees reaches the edge
@@ -204,6 +184,154 @@ function colors(){
 }
 const dark=matchMedia('(prefers-color-scheme:dark)');
 colors();dark.addEventListener('change',colors);
+
+// ---- fluid: a FLIP particle simulation; lengths are in grid cells, the outer ring of cells is wall ----
+const G=130,RAD_P=.3;
+let F=null;
+function makeFluid(){
+  const nx=Math.round(W/Math.max(10,Math.sqrt(W*H)/44))+2;
+  const ny=Math.round(H/(W/(nx-2)))+2,n=nx*ny;
+  const pts=[],tilt=.22; // starts slightly tipped, so it sloshes as it opens
+  for(let j=0,y=1+RAD_P;y<ny-1-RAD_P;y+=RAD_P*1.74,j++)
+    for(let x=1+RAD_P+(j%2)*RAD_P;x<nx-1-RAD_P;x+=RAD_P*2)
+      if(y-ny/2>(x-nx/2)*tilt)pts.push(x,y);
+  const num=pts.length/2,bs=2.2*RAD_P,bx_=Math.ceil(nx/bs),by_=Math.ceil(ny/bs);
+  F={nx,ny,num,W,H,sx:W/(nx-2),sy:H/(ny-2),
+    p:Float32Array.from(pts),was:Float32Array.from(pts),vel:new Float32Array(num*2),
+    u:new Float32Array(n),v:new Float32Array(n),u0:new Float32Array(n),v0:new Float32Array(n),
+    wu:new Float32Array(n),wv:new Float32Array(n),den:new Float32Array(n),type:new Uint8Array(n),rest:0,
+    bs,bnx:bx_,bny:by_,start:new Int32Array(bx_*by_+1),ids:new Int32Array(num),
+    screen:new Float32Array(num*2),speed:9,fast:num};
+}
+
+function separate(){
+  const{p,num,bs,bnx,bny,start,ids}=F,min=2*RAD_P,min2=min*min;
+  start.fill(0);
+  const bin=i=>Math.floor(p[2*i]/bs)*bny+Math.floor(p[2*i+1]/bs);
+  for(let i=0;i<num;i++)start[bin(i)]++;
+  let sum=0;for(let c=0;c<bnx*bny;c++){sum+=start[c];start[c]=sum}start[bnx*bny]=sum;
+  for(let i=0;i<num;i++)ids[--start[bin(i)]]=i;
+  for(let i=0;i<num;i++){
+    const x=p[2*i],y=p[2*i+1],cx=Math.floor(x/bs),cy=Math.floor(y/bs);
+    for(let a=Math.max(cx-1,0);a<=Math.min(cx+1,bnx-1);a++)
+      for(let c=a*bny+Math.max(cy-1,0),end=a*bny+Math.min(cy+1,bny-1);c<=end;c++)
+        for(let k=start[c];k<start[c+1];k++){
+          const j=ids[k];if(j<=i)continue;
+          const dx=p[2*j]-p[2*i],dy=p[2*j+1]-p[2*i+1],d2=dx*dx+dy*dy;
+          if(d2>min2||d2===0)continue;
+          const d=Math.sqrt(d2),s=.5*(min-d)/d;
+          p[2*i]-=dx*s;p[2*i+1]-=dy*s;p[2*j]+=dx*s;p[2*j+1]+=dy*s;
+        }
+  }
+}
+
+function walls(){
+  const{p,vel,num,nx,ny}=F,lo=1+RAD_P,hx=nx-1-RAD_P,hy=ny-1-RAD_P;
+  for(let i=0;i<2*num;i+=2){
+    // a little bounce off the screen edges
+    if(p[i]<lo){p[i]=lo;if(vel[i]<0)vel[i]*=-.25}else if(p[i]>hx){p[i]=hx;if(vel[i]>0)vel[i]*=-.25}
+    if(p[i+1]<lo){p[i+1]=lo;if(vel[i+1]<0)vel[i+1]*=-.25}else if(p[i+1]>hy){p[i+1]=hy;if(vel[i+1]>0)vel[i+1]*=-.25}
+  }
+}
+
+// move one velocity component between particles and the staggered grid
+function transfer(axis,toGrid){
+  const{p,vel,num,nx,ny,type}=F,n=nx*ny;
+  const f=axis?F.v:F.u,old=axis?F.v0:F.u0,w=axis?F.wv:F.wu;
+  const ox=axis?.5:0,oy=axis?0:.5,across=axis?1:ny;
+  if(toGrid){f.fill(0);w.fill(0)}
+  for(let i=0;i<num;i++){
+    const x=p[2*i]-ox,y=p[2*i+1]-oy;
+    const x0=Math.min(x|0,nx-2),y0=Math.min(y|0,ny-2),tx=x-x0,ty=y-y0;
+    const a=x0*ny+y0,b=a+ny,c=b+1,d=a+1;
+    const wa=(1-tx)*(1-ty),wb=tx*(1-ty),wc=tx*ty,wd=(1-tx)*ty;
+    if(toGrid){
+      const q=vel[2*i+axis];
+      f[a]+=q*wa;f[b]+=q*wb;f[c]+=q*wc;f[d]+=q*wd;
+      w[a]+=wa;w[b]+=wb;w[c]+=wc;w[d]+=wd;
+    }else{
+      // only faces that touch water carry a meaningful velocity
+      const va=type[a]||type[a-across]?wa:0,vb=type[b]||type[b-across]?wb:0,
+            vc=type[c]||type[c-across]?wc:0,vd=type[d]||type[d-across]?wd:0,t=va+vb+vc+vd;
+      if(!t)continue;
+      const pic=(va*f[a]+vb*f[b]+vc*f[c]+vd*f[d])/t;
+      const change=(va*(f[a]-old[a])+vb*(f[b]-old[b])+vc*(f[c]-old[c])+vd*(f[d]-old[d]))/t;
+      vel[2*i+axis]=.1*pic+.9*(vel[2*i+axis]+change); // FLIP keeps the splashes lively
+    }
+  }
+  if(toGrid)for(let i=0;i<n;i++)if(w[i])f[i]/=w[i];
+}
+
+function solve(){
+  const{p,num,nx,ny,type,den,u,v}=F;
+  type.fill(0);den.fill(0); // 0 air, 1 water
+  for(let i=0;i<num;i++){
+    type[(p[2*i]|0)*ny+(p[2*i+1]|0)]=1;
+    const x=p[2*i]-.5,y=p[2*i+1]-.5,x0=Math.min(x|0,nx-2),y0=Math.min(y|0,ny-2),tx=x-x0,ty=y-y0,a=x0*ny+y0;
+    den[a]+=(1-tx)*(1-ty);den[a+ny]+=tx*(1-ty);den[a+1]+=(1-tx)*ty;den[a+ny+1]+=tx*ty;
+  }
+  if(!F.rest){let s=0,c=0;for(let i=0;i<nx*ny;i++)if(type[i]){s+=den[i];c++}F.rest=s/c}
+  // no flow through the walls
+  for(let y=0;y<ny;y++){u[ny+y]=0;u[(nx-1)*ny+y]=0}
+  for(let x=0;x<nx;x++){v[x*ny+1]=0;v[x*ny+ny-1]=0}
+  F.u0.set(u);F.v0.set(v);
+  // pressure: make every water cell give out as much as it takes in
+  for(let it=0;it<24;it++)
+    for(let x=1;x<nx-1;x++)for(let y=1;y<ny-1;y++){
+      const c=x*ny+y;if(!type[c])continue;
+      const l=x>1?1:0,r=x<nx-2?1:0,t=y>1?1:0,b=y<ny-2?1:0,s=l+r+t+b;
+      let div=u[c+ny]-u[c]+v[c+1]-v[c];
+      const crowd=den[c]-F.rest;if(crowd>0)div-=crowd*2.5; // stops the water from shrinking
+      const q=-div/s*1.9;
+      u[c]-=l*q;u[c+ny]+=r*q;v[c]-=t*q;v[c+1]+=b*q;
+    }
+}
+
+function fluidStep(dt,gx,gy,drag){
+  const{p,vel,num}=F;
+  F.was.set(p);
+  let total=0,fast=0;
+  for(let i=0;i<2*num;i+=2){
+    let vx=(vel[i]+gx*dt)*drag,vy=(vel[i+1]+gy*dt)*drag;
+    const s=Math.hypot(vx,vy);if(s>50){vx*=50/s;vy*=50/s}
+    vel[i]=vx;vel[i+1]=vy;p[i]+=vx*dt;p[i+1]+=vy*dt;total+=Math.min(s,50);if(s>9)fast++;
+  }
+  F.speed=total/num;F.fast=fast;
+  separate();separate();walls();
+  transfer(0,true);transfer(1,true);solve();transfer(0,false);transfer(1,false);
+}
+
+// throw the water near a tap upward
+function splash(px,py){
+  if(!F||flat)return;
+  const x=px/F.sx+1,y=py/F.sy+1,gx=-Math.sin(angle),gy=Math.cos(angle);
+  for(let i=0;i<2*F.num;i+=2){
+    const dx=F.p[i]-x,dy=F.p[i+1]-y,d=Math.hypot(dx,dy);
+    if(d>5.5)continue;
+    const k=(1-d/5.5)*(.4+Math.random()*1.3);
+    F.vel[i]+=(dx/(d+.5)*30+(Math.random()-.5)*22-gx*66)*k;F.vel[i+1]+=(dy/(d+.5)*30+(Math.random()-.5)*22-gy*66)*k;
+  }
+  calm=0;
+}
+
+// shaking the phone pushes the water the other way
+const jolt={x:0,y:0};
+let calm=0,odd=false;
+function shake(x,y){
+  const s=toScreen(x,y),strength=Math.hypot(s.r,s.u);
+  const k=strength<.7?0:Math.min(strength,18)/strength;
+  jolt.x=-s.r*k;jolt.y=s.u*k;
+}
+function waterStep(){
+  odd=!odd;if(!odd||!started||mix>.99)return; // 60 times a second
+  if(!F||F.W!==W||F.H!==H)makeFluid();
+  const down=flat?angle:last.roll,push=G/9.8*2.6,force=Math.hypot(jolt.x,jolt.y);
+  // once everything is nearly still, settle exactly onto the true level
+  const still=F.fast<=8&&F.speed<4.5&&force<.7&&Math.abs(wrap(down-angle))<.02&&Math.abs(spin)<.0008;
+  calm+=((still?1:0)-calm)*(still?.025:.3);
+  fluidStep(1/60,-Math.sin(down)*G+jolt.x*push,Math.cos(down)*G+jolt.y*push,(force<.7?.993:1)-.035*calm);
+  jolt.x*=.8;jolt.y*=.8;
+}
 
 // ---- background scene ----
 function paintScene(){
@@ -237,32 +365,25 @@ function paintScene(){
 
 // ---- water shader ----
 const VS=`attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+const DOT_VS=`attribute vec2 a;uniform vec2 size;uniform float point;
+void main(){gl_Position=vec4(a.x/size.x*2.-1.,1.-a.y/size.y*2.,0.,1.);gl_PointSize=point;}`;
+const DOT_FS=`precision mediump float;
+void main(){vec2 q=gl_PointCoord*2.-1.;float k=max(0.,1.-dot(q,q));gl_FragColor=vec4(.56*k*k);}`;
 const FS=`precision highp float;
-uniform sampler2D scene,soft;
+uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
-uniform float dpr,angle,base,L,mixF,radius,dark;
-uniform float h[${N}];
+uniform float dpr,angle,mixF,radius,dark,calm,fill;
 uniform vec3 tint;
 
 vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
 // red, green and blue bend by slightly different amounts
 vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).b);}
 
-float wave(float x){
-  float f=clamp((x/L+1.)*.5,0.,1.)*${N-1}.;
-  float y=0.;
-  for(int i=0;i<${N-1};i++){
-    float k=f-float(i);
-    if(k>=0.&&k<=1.){
-      // Catmull-Rom spline: no corners where two points meet
-      float a=h[i],b=h[i+1];
-      float p=a,q=b;
-      if(i>0)p=h[i-1];
-      if(i<${N-2})q=h[i+2];
-      y=a+.5*k*(b-p+k*(2.*p-5.*a+4.*b-q+k*(3.*(a-b)+q-p)));
-    }
-  }
-  return base+y;
+// how much water is at a point; .4 is its surface
+float water(vec2 p){
+  float loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).r;
+  float level=clamp(.4+dot(p-size*.5,vec2(-sin(angle),cos(angle)))/12.,0.,1.);
+  return mix(loose,level,calm)*fill;
 }
 
 vec3 frost(vec2 p){
@@ -278,26 +399,19 @@ vec3 frost(vec2 p){
 void main(){
   vec2 p=vec2(gl_FragCoord.x,size.y*dpr-gl_FragCoord.y)/dpr;
   vec3 col=look(p);
-  float c=cos(angle),s=sin(angle);
-  vec2 rel=p-size*.5;
-  vec2 l=vec2(rel.x*c+rel.y*s,-rel.x*s+rel.y*c);
-  vec2 down=vec2(-s,c);
-
   float edge=1.-mixF;
   if(edge>.001){
-    float y=wave(l.x),d=l.y-y;
-    if(d>-6.){
-      float slope=(wave(l.x+4.)-wave(l.x-4.))/8.;
-      d/=sqrt(1.+slope*slope); // true distance to the edge, even where it is steep
-      vec2 n=normalize(vec2(c,s)*-slope+down);
-      float lens=pow(1.-clamp(d/60.,0.,1.),2.);
-      vec3 w=frost(p+n*lens*22.);
-      w=mix(w,vec3(1.),mix(.34,.08,dark));
-      // only the glass edge: a fine outline and a bright lip
-      w=mix(w,vec3(.40,.42,.43),exp(-pow(d/1.1,2.))*mix(.35,0.,dark));
-      w+=exp(-pow((d-2.4)/1.6,2.))*.75+exp(-d/30.)*.07;
+    float d=water(p);
+    if(d>.3){
+      vec2 grad=vec2(water(p+vec2(5.,0.))-water(p-vec2(5.,0.)),water(p+vec2(0.,5.))-water(p-vec2(0.,5.)));
+      float rim=1.-smoothstep(.46,.95,d); // strongest at the surface and on droplets
+      vec3 w=frost(p+grad*30.);
+      w=mix(w,vec3(1.),mix(.34,.09,dark));
+      w=mix(w,vec3(.40,.42,.43),(1.-smoothstep(.41,.5,d))*mix(.4,0.,dark));
+      w+=smoothstep(.43,.52,d)*rim*mix(.5,.6,dark);
+      w+=max(0.,-grad.y)*rim*.25; // light catching the upper side
       w*=tint;
-      col=mix(col,w,smoothstep(-1.2,1.2,d)*edge);
+      col=mix(col,w,smoothstep(.36,.44,d)*edge);
     }
   }
 
@@ -329,22 +443,26 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
-let U={},textures;
-function setup(){
+let U={},textures,main,drops,quad,cloud,field,fbo,fieldW=0,fieldH=0;
+function program(vs,fs){
   const prog=gl.createProgram();
-  for(const[type,src]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){
+  for(const[type,src]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
     const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
     if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));
     gl.attachShader(prog,sh);
   }
+  gl.bindAttribLocation(prog,0,'a');
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(prog));
+  return prog;
+}
+function setup(){
+  const prog=main=program(VS,FS);drops=program(DOT_VS,DOT_FS);
   gl.useProgram(prog);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-  const a=gl.getAttribLocation(prog,'a');
-  gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  textures=[0,1].map(i=>{
+  cloud=gl.createBuffer();gl.enableVertexAttribArray(0);
+  textures=[0,1,2].map(i=>{
     const tex=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
     for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
@@ -352,16 +470,45 @@ function setup(){
     return tex;
   });
   gl.uniform1i(gl.getUniformLocation(prog,'soft'),1);
-  for(const k of['size','bubble','vel','dpr','angle','base','mixF','radius','dark','tint','h','L'])
+  gl.uniform1i(gl.getUniformLocation(prog,'field'),2);
+  fbo=gl.createFramebuffer();fieldW=fieldH=0;
+  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','calm','fill','tint'])
     U[k]=gl.getUniformLocation(prog,k);
+  field=textures[2];
   dirty='';
 }
 
-const wallDistance=()=>Math.min(W/2/Math.max(Math.abs(Math.cos(angle)),.001),H/2/Math.max(Math.abs(Math.sin(angle)),.001));
+// paint every particle into the density field (a third of the screen's size is enough)
+function drawField(){
+  const w=Math.ceil(W/3),h=Math.ceil(H/3);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,field);
+  if(w!==fieldW||h!==fieldH){
+    fieldW=w;fieldH=h;
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,field,0);
+  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  if(F){
+    const{p,was,screen,sx,sy,nx,ny}=F,lo=1+RAD_P;
+    const kx=W/(nx-2-2*RAD_P),ky=H/(ny-2-2*RAD_P);
+    for(let i=0;i<screen.length;i+=2){
+      screen[i]=(was[i]+(p[i]-was[i])*blend-lo)*kx;
+      screen[i+1]=(was[i+1]+(p[i+1]-was[i+1])*blend-lo)*ky;
+    }
+    gl.useProgram(drops);
+    gl.bindBuffer(gl.ARRAY_BUFFER,cloud);gl.bufferData(gl.ARRAY_BUFFER,screen,gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    gl.uniform2f(gl.getUniformLocation(drops,'size'),W,H);
+    gl.uniform1f(gl.getUniformLocation(drops,'point'),sx*2.7/3);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    gl.drawArrays(gl.POINTS,0,F.num);
+    gl.disable(gl.BLEND);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
 function draw(){
   if(gl.isContextLost())return;
-  const tilt=angleBefore+(angle-angleBefore)*blend;
-  for(let i=0;i<N;i++)shownH[i]=before[i]+(h[i]-before[i])*blend;
   if(paintScene()){
     for(const[to,from,k]of[[half,scene,2],[small,half,4]]){
       to.width=Math.max(1,Math.round(W/k));to.height=Math.max(1,Math.round(H/k));
@@ -373,19 +520,21 @@ function draw(){
     });
   }
   const mint=[.82,1,.9];
+  drawField();
+  gl.useProgram(main);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.uniform2f(U.size,W,H);
   gl.uniform2f(U.bubble,W/2+bx,H/2+by);
   gl.uniform2f(U.vel,bvx,bvy);
   gl.uniform1f(U.dpr,dpr);
-  gl.uniform1f(U.angle,tilt);
-  gl.uniform1f(U.base,(1-fill)*R);
-  gl.uniform1f(U.L,wallDistance());
+  gl.uniform1f(U.angle,flat?angle:last.roll);
+  gl.uniform1f(U.calm,calm);
+  gl.uniform1f(U.fill,started?1:0);
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
   gl.uniform1f(U.dark,dark.matches?1:0);
   gl.uniform3f(U.tint,...mint.map(v=>1+(v-1)*ok));
-  gl.uniform1fv(U.h,shownH);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 
@@ -517,7 +666,8 @@ function release(e){
   if(swipe.on){
     const flick=e.timeStamp-swipe.time<100&&Math.abs(swipe.speed)>.4;
     go(flick?(swipe.speed<0?1:0):Math.round(pos));
-  }else if(swipe.dial&&e.type==='pointerup'&&Math.hypot(e.clientX-swipe.x,e.clientY-swipe.y)<10)toggleLock();
+  }else if(!target&&e.type==='pointerup'&&Math.hypot(e.clientX-swipe.x,e.clientY-swipe.y)<10)splash(e.clientX,e.clientY);
+  else if(swipe.dial&&e.type==='pointerup'&&Math.hypot(e.clientX-swipe.x,e.clientY-swipe.y)<10)toggleLock();
   swipe=null;
 }
 addEventListener('pointerup',release);addEventListener('pointercancel',release);
@@ -531,8 +681,8 @@ function pageStep(){
 let prev=performance.now(),acc=0;
 function frame(now){
   acc+=Math.min(now-prev,100);prev=now;
-  while(acc>=1000/120){step();compassStep();pageStep();acc-=1000/120}
-  blend=acc/(1000/120);
+  while(acc>=1000/120){step();waterStep();compassStep();pageStep();acc-=1000/120}
+  blend=(acc/(1000/120)+(odd?0:1))/2; // how far between two water steps
   // both pages move together: the level leaves as the compass arrives
   const p=clamp(pos,0,1);
   page.style.translate=`${(1-p)*100}% 0`;
@@ -555,6 +705,7 @@ document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)w
 
 // inside the Android app, sensors come from Android itself
 const native=/FindThatApp/.test(navigator.userAgent);
+window.nativeShake=(x,y)=>shake(x,y);
 window.nativeSensors=(x,y,z,north)=>{
   up={x,y,z};live=true;
   if(north<0)return; // this phone has no magnetometer
@@ -568,6 +719,13 @@ async function launch(n){
   const ask=D&&D.requestPermission?D.requestPermission().catch(()=>{}):null;
   const root=document.documentElement,full=root.requestFullscreen||root.webkitRequestFullscreen;
   if(!native&&full&&!document.fullscreenElement)Promise.resolve(full.call(root)).catch(()=>{});
+  const M=native?null:window.DeviceMotionEvent;
+  if(M&&M.requestPermission)M.requestPermission().catch(()=>{});
+  if(!native)addEventListener('devicemotion',e=>{
+    const a=e.acceleration;if(!a||a.x==null)return;
+    const sign=/iphone|ipad|ipod/i.test(navigator.userAgent)?-1:1; // iOS reports the opposite sign
+    shake(a.x*sign,a.y*sign);
+  });
   if(ask){ // iOS asks for motion access
     const res=await ask;
     if(res!=='granted'){note('Motion access was denied. Allow it in your browser settings, then reload.',6000);return}
