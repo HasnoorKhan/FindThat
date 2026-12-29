@@ -201,7 +201,7 @@ function makeFluid(){
     u:new Float32Array(n),v:new Float32Array(n),u0:new Float32Array(n),v0:new Float32Array(n),
     wu:new Float32Array(n),wv:new Float32Array(n),den:new Float32Array(n),type:new Uint8Array(n),rest:0,
     bs,bnx:bx_,bny:by_,start:new Int32Array(bx_*by_+1),ids:new Int32Array(num),
-    screen:new Float32Array(num*2),speed:9,fast:num};
+    screen:new Float32Array(num*3),speed:9,fast:num};
 }
 
 function separate(){
@@ -256,7 +256,7 @@ function transfer(axis,toGrid){
       if(!t)continue;
       const pic=(va*f[a]+vb*f[b]+vc*f[c]+vd*f[d])/t;
       const change=(va*(f[a]-old[a])+vb*(f[b]-old[b])+vc*(f[c]-old[c])+vd*(f[d]-old[d]))/t;
-      vel[2*i+axis]=.1*pic+.9*(vel[2*i+axis]+change); // FLIP keeps the splashes lively
+      vel[2*i+axis]=.18*pic+.82*(vel[2*i+axis]+change); // FLIP keeps the splashes lively
     }
   }
   if(toGrid)for(let i=0;i<n;i++)if(w[i])f[i]/=w[i];
@@ -365,10 +365,18 @@ function paintScene(){
 
 // ---- water shader ----
 const VS=`attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
-const DOT_VS=`attribute vec2 a;uniform vec2 size;uniform float point;
-void main(){gl_Position=vec4(a.x/size.x*2.-1.,1.-a.y/size.y*2.,0.,1.);gl_PointSize=point;}`;
-const DOT_FS=`precision mediump float;
-void main(){vec2 q=gl_PointCoord*2.-1.;float k=max(0.,1.-dot(q,q));gl_FragColor=vec4(.56*k*k);}`;
+const DOT_VS=`attribute vec3 a;uniform vec2 size;uniform float body,drop;varying float loose;
+void main(){loose=a.z;gl_Position=vec4(a.x/size.x*2.-1.,1.-a.y/size.y*2.,0.,1.);gl_PointSize=a.z>.5?drop:body;}`;
+const DOT_FS=`precision mediump float;varying float loose;
+void main(){vec2 q=gl_PointCoord*2.-1.;float k=max(0.,1.-dot(q,q));k*=k;
+  gl_FragColor=loose>.5?vec4(0.,k,0.,0.):vec4(.5*k,0.,0.,0.);}`;
+// blur the body in one direction; drops stay crisp
+const BLUR_FS=`precision mediump float;uniform sampler2D from;uniform vec2 px,stride;
+void main(){
+  vec2 uv=gl_FragCoord.xy*px;float sum=0.,total=0.;
+  for(int i=-4;i<=4;i++){float w=exp(-float(i*i)/16.);sum+=texture2D(from,uv+stride*float(i)).r*w;total+=w;}
+  gl_FragColor=vec4(sum/total,texture2D(from,uv).g,0.,1.);
+}`;
 const FS=`precision highp float;
 uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
@@ -379,11 +387,11 @@ vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
 // red, green and blue bend by slightly different amounts
 vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).b);}
 
-// how much water is at a point; .4 is its surface
+// how much water is at a point; .5 is its surface
 float water(vec2 p){
-  float loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).r;
-  float level=clamp(.4+dot(p-size*.5,vec2(-sin(angle),cos(angle)))/12.,0.,1.);
-  return mix(loose,level,calm)*fill;
+  vec2 loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).rg;
+  float level=clamp(.5+dot(p-size*.5,vec2(-sin(angle),cos(angle)))/26.,0.,1.);
+  return mix(min(loose.r+loose.g,1.),level,calm)*fill;
 }
 
 vec3 frost(vec2 p){
@@ -402,16 +410,25 @@ void main(){
   float edge=1.-mixF;
   if(edge>.001){
     float d=water(p);
-    if(d>.3){
-      vec2 grad=vec2(water(p+vec2(5.,0.))-water(p-vec2(5.,0.)),water(p+vec2(0.,5.))-water(p-vec2(0.,5.)));
-      float rim=1.-smoothstep(.46,.95,d); // strongest at the surface and on droplets
-      vec3 w=frost(p+grad*30.);
-      w=mix(w,vec3(1.),mix(.34,.09,dark));
-      w=mix(w,vec3(.40,.42,.43),(1.-smoothstep(.41,.5,d))*mix(.4,0.,dark));
-      w+=smoothstep(.43,.52,d)*rim*mix(.5,.6,dark);
-      w+=max(0.,-grad.y)*rim*.25; // light catching the upper side
+    if(d>.4){
+      vec2 grad=vec2(water(p+vec2(6.,0.))-water(p-vec2(6.,0.)),water(p+vec2(0.,6.))-water(p-vec2(0.,6.)));
+      float steep=length(grad);
+      vec2 n=steep>.001?-grad/steep:vec2(0.); // points out of the water
+      // 1 right at the surface, 0 deeper in: the rounded edge that bends light
+      float curve=1.-smoothstep(.5,.96,d);
+      float bulge=curve*curve;
+      float depth=clamp(dot(p-size*.5,vec2(-sin(angle),cos(angle)))/(size.y*.55),0.,1.);
+      vec3 w=frost(p-n*bulge*34.);
+      w=mix(w,vec3(1.),mix(.16,.055,dark)-depth*.03);
+      w*=1.-(.035+.07*depth)*(1.-dark);
+      // the surface turns away from the light: a dim edge with a bright glint just inside
+      float facing=dot(n,vec2(-.35,-.937));
+      w*=1.-bulge*mix(.2,0.,dark);
+      w+=exp(-pow((d-.64)/.07,2.))*(.18+.82*pow(max(0.,facing),2.))*mix(.75,.55,dark);
+      w+=bulge*mix(.05,.16,dark);
+      w+=curve*pow(max(0.,-facing),3.)*.22; // light gathered on the far side
       w*=tint;
-      col=mix(col,w,smoothstep(.36,.44,d)*edge);
+      col=mix(col,w,smoothstep(.455,.545,d)*edge);
     }
   }
 
@@ -443,7 +460,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
-let U={},textures,main,drops,quad,cloud,field,fbo,fieldW=0,fieldH=0;
+let U={},textures,main,drops,blur,quad,cloud,field,fbo,fieldW=0,fieldH=0;
 function program(vs,fs){
   const prog=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
@@ -457,12 +474,12 @@ function program(vs,fs){
   return prog;
 }
 function setup(){
-  const prog=main=program(VS,FS);drops=program(DOT_VS,DOT_FS);
+  const prog=main=program(VS,FS);drops=program(DOT_VS,DOT_FS);blur=program(VS,BLUR_FS);
   gl.useProgram(prog);
   quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   cloud=gl.createBuffer();gl.enableVertexAttribArray(0);
-  textures=[0,1,2].map(i=>{
+  textures=[0,1,2,3].map(i=>{
     const tex=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
     for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
@@ -474,36 +491,57 @@ function setup(){
   fbo=gl.createFramebuffer();fieldW=fieldH=0;
   for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','calm','fill','tint'])
     U[k]=gl.getUniformLocation(prog,k);
-  field=textures[2];
   dirty='';
 }
 
-// paint every particle into the density field (a third of the screen's size is enough)
+// paint every particle into a density field a third of the screen's size, then smooth it
 function drawField(){
   const w=Math.ceil(W/3),h=Math.ceil(H/3);
-  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,field);
   if(w!==fieldW||h!==fieldH){
     fieldW=w;fieldH=h;
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    for(const i of[2,3]){
+      gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    }
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,field,0);
+  const into=i=>{
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[i],0);
+  };
+  into(2);
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   if(F){
-    const{p,was,screen,sx,sy,nx,ny}=F,lo=1+RAD_P;
+    const{p,was,screen,sx,nx,ny,den,rest,num}=F,lo=1+RAD_P;
     const kx=W/(nx-2-2*RAD_P),ky=H/(ny-2-2*RAD_P);
-    for(let i=0;i<screen.length;i+=2){
-      screen[i]=(was[i]+(p[i]-was[i])*blend-lo)*kx;
-      screen[i+1]=(was[i+1]+(p[i+1]-was[i+1])*blend-lo)*ky;
+    for(let i=0;i<num;i++){
+      const x=was[2*i]+(p[2*i]-was[2*i])*blend,y=was[2*i+1]+(p[2*i+1]-was[2*i+1])*blend;
+      screen[3*i]=(x-lo)*kx;screen[3*i+1]=(y-lo)*ky;
+      // a drop is only one that has next to no water around it
+      const c=(p[2*i]|0)*ny+(p[2*i+1]|0);
+      let near=0;
+      for(let a=-ny;a<=ny;a+=ny)for(let b=-1;b<=1;b++)near+=den[c+a+b]||0;
+      screen[3*i+2]=near<rest*1.3?1:0;
     }
     gl.useProgram(drops);
     gl.bindBuffer(gl.ARRAY_BUFFER,cloud);gl.bufferData(gl.ARRAY_BUFFER,screen,gl.DYNAMIC_DRAW);
-    gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
     gl.uniform2f(gl.getUniformLocation(drops,'size'),W,H);
-    gl.uniform1f(gl.getUniformLocation(drops,'point'),sx*2.7/3);
+    gl.uniform1f(gl.getUniformLocation(drops,'body'),sx*2.7/3);
+    gl.uniform1f(gl.getUniformLocation(drops,'drop'),sx*1.7/3);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-    gl.drawArrays(gl.POINTS,0,F.num);
+    gl.drawArrays(gl.POINTS,0,num);
     gl.disable(gl.BLEND);
+  }
+  gl.useProgram(blur);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.uniform2f(gl.getUniformLocation(blur,'px'),1/w,1/h);
+  // across then down, twice; textures 2 and 3 take turns
+  for(let pass=0;pass<4;pass++){
+    const from=pass%2?3:2;
+    into(from===2?3:2);
+    gl.uniform1i(gl.getUniformLocation(blur,'from'),from);
+    gl.uniform2f(gl.getUniformLocation(blur,'stride'),pass%2?0:1/w,pass%2?1/h:0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
