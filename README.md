@@ -9,7 +9,7 @@ A minimal spirit level and compass for your phone, with a transparent, refractin
 
 ## Water
 
-A FLIP particle simulation: tilt, shake, tap or drag up and down to splash. Particles cohere, so it has surface tension and forms drops. When it comes to rest it settles exactly onto the true level.
+A FLIP particle simulation: tilt or shake to move the water. Particles cohere, so it has surface tension and forms drops. When it comes to rest it settles exactly onto the true level.
 
 ## Compass
 

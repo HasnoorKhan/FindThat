@@ -1,5 +1,5 @@
 // Network first, so updates arrive at once; the cache is only for offline use.
-const CACHE='findthat-v14';
+const CACHE='findthat-v15';
 const FILES=['./','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
