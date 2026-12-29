@@ -28,9 +28,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) { // use the area beside a notch or camera hole too
-            WindowManager.LayoutParams window = getWindow().getAttributes();
-            window.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            getWindow().setAttributes(window);
+            try { // set by name: the SDK we build against predates this field
+                WindowManager.LayoutParams window = getWindow().getAttributes();
+                window.getClass().getField("layoutInDisplayCutoutMode").setInt(window, 1); // short edges
+                getWindow().setAttributes(window);
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
         web = new WebView(this);
         web.setBackgroundColor(0xff000000);
