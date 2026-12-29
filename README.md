@@ -18,7 +18,7 @@ A minimal spirit level and compass for your phone, with real-time liquid water. 
 
 ## Water
 
-A FLIP particle simulation with surface tension, drawn in WebGL. Tilt or shake the phone to move it. At rest it settles onto the true level.
+A FLIP particle simulation with surface tension, drawn in WebGL. Trapped air rises as bubbles and pops at the surface. Tilt or shake the phone to move it. At rest it settles onto the true level.
 
 ## Compass
 
@@ -28,7 +28,7 @@ If the reading looks wrong, move the phone in a figure of eight.
 
 ## Install
 
-**Android 8 or newer:** download [FindThat.apk](download/FindThat.apk?raw=true) (version 1.16) or tap **Install app** on the web start screen. Allow installs from your browser if Android asks.
+**Android 8 or newer:** download [FindThat.apk](download/FindThat.apk?raw=true) (version 1.17) or tap **Install app** on the web start screen. Allow installs from your browser if Android asks.
 
 **iPhone:** open the web app in Safari, then **Share → Add to Home Screen**. This also gives fullscreen, which Safari doesn't allow for ordinary pages.
 
@@ -39,7 +39,7 @@ The whole app is `index.html`. Phones only expose tilt sensors on **HTTPS** page
 The Android app is a WebView with the page bundled in, fed by Android's own sensors. Rebuild it after changing `index.html`:
 
 ```sh
-KEYSTORE=path/to/key KEYPASS=password VERSION=17 sh android/build.sh
+KEYSTORE=path/to/key KEYPASS=password VERSION=18 sh android/build.sh
 ```
 
 Updates must be signed with the same keystore, which is **not** in this repo.
