@@ -22,7 +22,7 @@
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
 nav{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
-button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:color-mix(in srgb,var(--bg) 45%,transparent);color:var(--ink);box-shadow:inset 0 1px 0 #fff6,0 0 0 1px #fff3,0 4px 20px #0002;-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);transition:transform .2s,opacity .3s}
+button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:rgba(128,128,128,.12);background:color-mix(in srgb,var(--bg) 45%,transparent);color:var(--ink);box-shadow:inset 0 1px 0 #fff6,0 0 0 1px #fff3,0 4px 20px #0002;-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);transition:transform .2s,opacity .3s}
 button:active{transform:scale(.94)}
 #gate{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);text-align:center;padding:32px;transition:opacity .6s,visibility .6s}
 #gate.hide{opacity:0;visibility:hidden}
@@ -39,9 +39,9 @@ button:active{transform:scale(.94)}
 .tools span{font-size:12px;opacity:.6}
 #gate [hidden]{display:none}
 #apk{width:min(100%,360px);padding:15px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:15px;text-decoration:none}
-#note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
+#note{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;background:var(--bg);color:var(--ink);padding:8px 16px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #note.show{opacity:.95}
-.page{position:fixed;inset:0;background:var(--bg);color:var(--ink);translate:100% 0;overflow:hidden}
+.page{position:fixed;inset:0;background:var(--bg);color:var(--ink);transform:translateX(100%);overflow:hidden}
 #compass{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;padding-bottom:40px}
 #compass::before{content:'';position:absolute;inset:0;background:radial-gradient(circle,var(--ink) 1.3px,transparent 1.8px) center/26px 26px;opacity:.2}
 @media (prefers-color-scheme:dark){#compass::before{opacity:.26}}
@@ -406,7 +406,11 @@ void main(){
   for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/36.);sum+=texture2D(from,uv+stride*float(i)).r*w;total+=w;}
   gl_FragColor=vec4(sum/total,texture2D(from,uv).g,0.,1.);
 }`;
-const FS=`precision highp float;
+const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
 uniform float dpr,angle,mixF,radius,dark,fill;
@@ -519,6 +523,8 @@ function setup(){
   fbo=gl.createFramebuffer();fieldW=fieldH=0;
   for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','fill','tint'])
     U[k]=gl.getUniformLocation(prog,k);
+  for(const k of['size','body','drop'])U['dot_'+k]=gl.getUniformLocation(drops,k);
+  for(const k of['from','px','stride'])U['blur_'+k]=gl.getUniformLocation(blur,k);
   dirty='';
 }
 
@@ -553,29 +559,34 @@ function drawField(){
     gl.useProgram(drops);
     gl.bindBuffer(gl.ARRAY_BUFFER,cloud);gl.bufferData(gl.ARRAY_BUFFER,screen,gl.DYNAMIC_DRAW);
     gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
-    gl.uniform2f(gl.getUniformLocation(drops,'size'),W,H);
-    gl.uniform1f(gl.getUniformLocation(drops,'body'),sx*2.7/3);
-    gl.uniform1f(gl.getUniformLocation(drops,'drop'),sx*1.8/3);
+    gl.uniform2f(U.dot_size,W,H);
+    gl.uniform1f(U.dot_body,sx*2.7/3);
+    gl.uniform1f(U.dot_drop,sx*1.8/3);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
     gl.drawArrays(gl.POINTS,0,num);
     gl.disable(gl.BLEND);
   }
   gl.useProgram(blur);
   gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-  gl.uniform2f(gl.getUniformLocation(blur,'px'),1/w,1/h);
+  gl.uniform2f(U.blur_px,1/w,1/h);
   // across then down, twice; textures 2 and 3 take turns
   for(let pass=0;pass<4;pass++){
     const from=pass%2?3:2;
     into(from===2?3:2);
-    gl.uniform1i(gl.getUniformLocation(blur,'from'),from);
-    gl.uniform2f(gl.getUniformLocation(blur,'stride'),pass%2?0:1/w,pass%2?1/h:0);
+    gl.uniform1i(U.blur_from,from);
+    gl.uniform2f(U.blur_stride,pass%2?0:1/w,pass%2?1/h:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
+let shownState='';
 function draw(){
   if(gl.isContextLost())return;
-  if(paintScene()){
+  const painted=paintScene();
+  const state=[bx,by,bvx,bvy,ok,mix,flat?angle:last.roll].map(v=>v.toFixed(3)).join()+started;
+  if(!painted&&calm>.985&&state===shownState)return;
+  shownState=state;
+  if(painted){
     for(const[to,from,k]of[[half,scene,2],[small,half,4]]){
       to.width=Math.max(1,Math.round(W/k));to.height=Math.max(1,Math.round(H/k));
       to.getContext('2d').drawImage(from,0,0,to.width,to.height);
@@ -745,13 +756,13 @@ function pageStep(){
 
 let prev=performance.now(),acc=0;
 function frame(now){
-  acc+=Math.min(now-prev,100);prev=now;
+  acc+=Math.min(now-prev,50);prev=now;
   while(acc>=1000/120){step();waterStep();compassStep();pageStep();acc-=1000/120}
   blend=(acc/(1000/120)+(odd?0:1))/2; // how far between two water steps
   // both pages move together: the level leaves as the compass arrives
   const p=clamp(pos,0,1);
-  page.style.translate=`${(1-p)*100}% 0`;
-  canvas.style.translate=$('cal').parentNode.style.translate=`${-p*100}% 0`;
+  page.style.transform=`translateX(${(1-p)*100}%)`;
+  canvas.style.transform=$('cal').parentNode.style.transform=`translateX(${-p*100}%)`;
   $('cal').parentNode.style.visibility=p>.99?'hidden':'visible';
   if(pos<.999&&gl)draw(); // skip the water while it is fully covered
   if(pos>.001)compassDraw();
