@@ -42,7 +42,7 @@ FindThat turns a phone's motion sensors into two measuring tools in one minimal 
 
 | Platform | Steps |
 | --- | --- |
-| **Android 8.0+** | Download [`FindThat.apk`](download/FindThat.apk?raw=true) (version 1.19), open it and allow installation from your browser if asked. |
+| **Android 8.0+** | Download [`FindThat.apk`](download/FindThat.apk?raw=true) (version 1.0), open it and allow installation from your browser if asked. |
 | **iPhone / iPad** | Open the [web app](https://water-level-xi.vercel.app) in Safari, then choose **Share → Add to Home Screen**. |
 | **Browser** | Open the [web app](https://water-level-xi.vercel.app). Sensor readings require a phone. |
 
@@ -91,10 +91,10 @@ python3 -m http.server 8000   # layout and mouse preview on a computer
 Requires a JDK and, on Ubuntu, the packages `aapt2`, `apksigner`, `zipalign`, `dalvik-exchange`, `android-sdk-platform-23` and `zip`.
 
 ```sh
-KEYSTORE=/path/to/findthat.keystore KEYPASS=<password> VERSION=20 sh android/build.sh
+KEYSTORE=/path/to/findthat.keystore KEYPASS=<password> VERSION=21 NAME=1.1 sh android/build.sh
 ```
 
-Increase `VERSION` for every release. Updates must be signed with the original keystore, which is deliberately kept out of this repository.
+`VERSION` is the build number and must increase with every release; `NAME` is the version shown to users. Updates must be signed with the original keystore, which is deliberately kept out of this repository.
 
 ## Privacy
 
