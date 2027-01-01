@@ -7,7 +7,7 @@
 set -eu
 : "${KEYSTORE:?}" "${KEYPASS:?}"
 VERSION=${VERSION:-20}
-NAME=${NAME:-1.0}
+NAME=${NAME:-1.2}
 cd "$(dirname "$0")/.."
 JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
 OUT=$(mktemp -d)
