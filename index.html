@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#e7e7e5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#dcdad5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
-:root{--bg:#e7e7e5;--ink:#17181a}
+:root{--bg:#dcdad5;--ink:#111214}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#ececea}}
 *{margin:0;padding:0;box-sizing:border-box}
 *{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
@@ -65,6 +65,21 @@ button:active{transform:scale(.94)}
 #dots button{pointer-events:auto;width:24px;height:24px;padding:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;display:grid;place-items:center}
 #dots button::before{content:'';width:7px;height:7px;border-radius:9px;background:var(--ink);opacity:.25;transition:.3s}
 #dots button[aria-current=true]::before{width:18px;opacity:.8}
+/* light theme: solid raised surfaces and firmer ink, so nothing washes out */
+@media (prefers-color-scheme:light){
+  button{background:#f3f2ef;box-shadow:inset 0 1px 0 #fff,0 0 0 1px #0000000f,0 2px 4px #0000001f,0 10px 22px #00000026}
+  #gate .tools button{box-shadow:inset 0 1px 0 #fff,0 0 0 1px #0000000f,0 3px 6px #0000001a,0 16px 32px #00000026}
+  #gate::before,#compass::before{opacity:.3}
+  #gate p,#gate small,.tools span{opacity:.76}
+  #heading{font-weight:300}
+  #heading small,#hint{opacity:.8}
+  #dial{background:#f3f2ef;box-shadow:inset 0 1px 0 #fff,0 0 0 1px #00000012,0 4px 10px #0000001f,0 24px 48px #0000002e}
+  #rose line[opacity="0.25"]{opacity:.45}
+  #rose line[opacity="0.55"]{opacity:.75}
+  #labels text[opacity]{opacity:.8}
+  .cross{opacity:.55}
+  #dots button::before{opacity:.35}
+}
 </style>
 </head>
 <body>
@@ -387,7 +402,7 @@ function paintLabel(){
   lctx.fillStyle=css.ink;lctx.textAlign='center';lctx.textBaseline='middle';
   // pinned to the centre of the screen; below the dial when flat
   const y=-size*.42*(1-mix)+m*.54*mix;
-  lctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
+  lctx.font=`${dark.matches?200:300} ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
   lctx.fillText(text,0,y);
   lctx.font='400 13px system-ui,-apple-system,sans-serif';
   lctx.fillText(sub,0,y+size*(.62-mix*.2));
@@ -401,10 +416,10 @@ function paintScene(){
   dirty=key;
   ctx.globalAlpha=1;ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
   // a fine dot grid, so the refraction has something to bend
-  ctx.fillStyle=css.ink;ctx.globalAlpha=dark.matches?.26:.2;
+  ctx.fillStyle=css.ink;ctx.globalAlpha=dark.matches?.26:.3;
   for(let x=(W/2)%26;x<W;x+=26)for(let y=(H/2)%26;y<H;y+=26){ctx.beginPath();ctx.arc(x,y,1.3,0,7);ctx.fill()}
   if(mix>.01){
-    ctx.globalAlpha=mix*.22;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
+    ctx.globalAlpha=mix*(dark.matches?.22:.4);ctx.strokeStyle=css.ink;ctx.lineWidth=1;
     for(const r of[m*.42,m*.14+4]){ctx.beginPath();ctx.arc(W/2,H/2,r,0,7);ctx.stroke()}
   }
   return true;
@@ -472,13 +487,15 @@ void main(){
       float bulge=curve*curve;
       float depth=clamp(dot(p-size*.5,vec2(-sin(angle),cos(angle)))/(size.y*.55),0.,1.);
       vec3 w=frost(p-n*bulge*34.);
-      w=mix(w,vec3(1.),mix(.16,.055,dark)-depth*.03);
+      // smoked glass on light, so the water has a body; a pale film on black
+      w=mix(mix(w,vec3(.30,.34,.37),.2+.22*depth),mix(w,vec3(1.),.055-depth*.03),dark);
       w*=1.-(.035+.07*depth)*(1.-dark);
       // the surface turns away from the light: a dim edge with a bright glint just inside
       float facing=dot(n,vec2(-.35,-.937));
-      w*=1.-bulge*mix(.2,0.,dark);
-      w+=exp(-pow((d-.64)/.07,2.))*(.18+.82*pow(max(0.,facing),2.))*mix(.75,.55,dark);
-      w+=bulge*mix(.05,.16,dark);
+      w*=1.-bulge*mix(.14,0.,dark);
+      w+=exp(-pow((d-.64)/.07,2.))*(.18+.82*pow(max(0.,facing),2.))*mix(.4,.55,dark);
+      w+=bulge*mix(0.,.16,dark);
+      w*=1.-.42*exp(-pow((d-.53)/.04,2.))*(1.-dark); // a crisp waterline
       w+=curve*pow(max(0.,-facing),3.)*.22; // light gathered on the far side
       w*=tint;
       col=mix(col,w,smoothstep(.455,.545,d)*edge);
@@ -499,9 +516,10 @@ void main(){
       float z=sqrt(max(0.,1.-t*t));
       vec3 b=bend(p,-q*(.22+.45*pow(t,4.)));
       vec2 g=q/radius;
-      b=mix(b,vec3(1.),mix(.32,.07,dark));
-      b=mix(b,vec3(.40,.42,.43),pow(t,5.)*mix(.5,0.,dark));
-      b+=pow(1.-z,2.5)*.55;
+      b=mix(b,vec3(1.),mix(0.,.07,dark));
+      b*=mix(vec3(.84,.86,.88),vec3(1.),dark); // smoked glass, like the water
+      b=mix(b,vec3(.40,.42,.43),pow(t,5.)*mix(.8,0.,dark));
+      b+=pow(1.-z,2.5)*mix(.08,.55,dark);
       // window reflection across the top, plus a sharp glint
       b+=exp(-pow((t-.74)/.07,2.))*max(0.,dot(normalize(g+.0001),vec2(-.45,-.89))-.35)*1.1;
       b+=exp(-dot(g-vec2(-.38,-.42),g-vec2(-.38,-.42))*28.)*.9;

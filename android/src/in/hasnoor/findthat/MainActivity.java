@@ -41,7 +41,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         // Android recreates the activity when the system theme changes, and the page follows it
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        web.setBackgroundColor(night ? 0xff000000 : 0xffe7e7e5);
+        web.setBackgroundColor(night ? 0xff000000 : 0xffdcdad5);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
