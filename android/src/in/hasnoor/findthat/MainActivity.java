@@ -13,7 +13,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import java.util.Locale;
 
-/** Shows the bundled web app fullscreen and feeds it Android's own sensors. */
+/** Shows the bundled web app and feeds it Android's own sensors. */
 public class MainActivity extends Activity implements SensorEventListener {
     private WebView web;
     private SensorManager sensors;
@@ -41,6 +41,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setUserAgentString(settings.getUserAgentString() + " FindThatApp");
+        // the status bar stays visible, with the app drawn behind it
+        web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
@@ -112,16 +114,4 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
-
-    @Override
-    public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        // both system bars hide; a swipe from the edge shows them for a moment
-        if (focused) web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    }
 }

@@ -100,6 +100,8 @@ button:active{transform:scale(.94)}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+// the Android app draws behind the status bar, so keep notes below it
+if(navigator.userAgent.includes('FindThatApp'))$('note').style.top='48px';
 const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
 // the scene behind the water is painted in 2D, then refracted by the shader
 const scene=document.createElement('canvas'),ctx=scene.getContext('2d');
