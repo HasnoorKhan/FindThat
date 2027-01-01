@@ -403,7 +403,7 @@ function paintLabel(){
   lctx.font=`${dark.matches?200:300} ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
   lctx.fillText(text,0,y);
   lctx.font='400 13px system-ui,-apple-system,sans-serif';
-  lctx.fillText(sub,0,y+size*(.62-mix*.2));
+  lctx.fillText(sub,0,y+size*(mix*1.04-.62)); // in the air above the number; under it when flat
   lctx.restore();
   return true;
 }
@@ -458,6 +458,17 @@ vec3 reading(vec3 under,vec2 p){
   return mix(under,t.rgb,t.a);
 }
 
+// the reading as seen through the water: softened by a small blur
+vec3 sunken(vec3 under,vec2 p){
+  vec4 sum=vec4(0.);float total=0.;
+  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+    vec2 o=vec2(float(i),float(j));float k=exp(-dot(o,o)/4.);
+    vec4 t=texture2D(text,clamp((p+o*1.7)/size,0.,1.));
+    sum+=vec4(t.rgb*t.a,t.a)*k;total+=k;
+  }
+  return mix(under,sum.rgb/max(sum.a,.001),sum.a/total);
+}
+
 // how much water is at a point; .5 is its surface
 float water(vec2 p){
   vec2 loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).rg;
@@ -491,8 +502,9 @@ void main(){
       float curve=1.-smoothstep(.5,.96,d);
       float bulge=curve*curve;
       float depth=clamp(dot(p-size*.5,vec2(-sin(angle),cos(angle)))/(size.y*.55),0.,1.);
-      // the edge bends the reading only a little, so it stays readable
-      vec3 w=reading(frost(p-n*bulge*34.),p-n*bulge*7.);
+      // water magnifies what is under it and bends it more at the edge
+      vec2 middle=size*.5;
+      vec3 w=sunken(frost(p-n*bulge*34.),middle+(p-n*bulge*14.-middle)/1.09);
       // smoked glass on light, so the water has a body; a pale film on black
       w=mix(mix(w,vec3(.30,.34,.37),.2+.22*depth),mix(w,vec3(1.),.055-depth*.03),dark);
       w*=1.-(.035+.07*depth)*(1.-dark);

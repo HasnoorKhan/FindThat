@@ -91,7 +91,7 @@ python3 -m http.server 8000   # layout and mouse preview on a computer
 Requires a JDK and, on Ubuntu, the packages `aapt2`, `apksigner`, `zipalign`, `dalvik-exchange`, `android-sdk-platform-23` and `zip`.
 
 ```sh
-KEYSTORE=/path/to/findthat.keystore KEYPASS=<password> VERSION=32 NAME=1.3 sh android/build.sh
+KEYSTORE=/path/to/findthat.keystore KEYPASS=<password> VERSION=33 NAME=1.3 sh android/build.sh
 ```
 
 `VERSION` is the build number and must increase with every release; `NAME` is the version shown to users. Updates must be signed with the original keystore, which is deliberately kept out of this repository.
