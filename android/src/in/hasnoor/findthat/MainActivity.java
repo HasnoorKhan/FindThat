@@ -1,10 +1,12 @@
 package in.hasnoor.findthat;
 
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -36,16 +38,32 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
         }
         web = new WebView(this);
-        web.setBackgroundColor(0xff000000);
+        // Android recreates the activity when the system theme changes, and the page follows it
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        web.setBackgroundColor(night ? 0xff000000 : 0xffe7e7e5);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setUserAgentString(settings.getUserAgentString() + " FindThatApp");
         // the status bar stays visible, with the app drawn behind it
-        web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        int bars = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (!night) { // dark icons on the light background
+            bars |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            bars |= 0x10; // light navigation bar, newer than the SDK we build against
+        }
+        web.setSystemUiVisibility(bars);
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        String page = state == null ? null : state.getString("page"); // the tool that was open
+        web.loadUrl("file:///android_asset/index.html" + (page == null ? "" : "#" + page));
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        String url = web.getUrl();
+        if (url != null) state.putString("page", Uri.parse(url).getFragment());
     }
 
     private boolean listen(int type) {

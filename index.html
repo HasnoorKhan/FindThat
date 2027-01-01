@@ -741,6 +741,7 @@ function go(n){
   target=n;
   [...dots].forEach((d,i)=>d.setAttribute('aria-current',i===n));
   page.inert=!n;
+  if(started&&native)history.replaceState(null,'','#'+n); // remembered by the app
 }
 go(0);
 [...dots].forEach((d,i)=>d.onclick=()=>go(i));
@@ -835,11 +836,13 @@ async function launch(n){
   }
   setTimeout(()=>{if(heading==null)$('cardinal').textContent='no compass sensor found'},3000);
   go(n);pos=n;posSpeed=0; // open straight on the chosen page
-  started=true;$('gate').classList.add('hide');wake();
+  started=true;$('gate').classList.add('hide');wake();go(n);
   setTimeout(()=>{if(!live)note('No tilt sensor detected. Move the mouse to preview, or open this on a phone.',6000)},1500);
 }
 $('open-level').onclick=()=>launch(0);
 $('open-compass').onclick=()=>launch(1);
+// the app was reloaded, for a theme change say: go straight back to the same tool
+if(native&&/^#[01]$/.test(location.hash))launch(+location.hash[1]);
 
 // ---- install ----
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
