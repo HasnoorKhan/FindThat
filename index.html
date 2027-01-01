@@ -351,7 +351,7 @@ function levelOut(down,amount){
 // shaking the phone pushes the water the other way
 const jolt={x:0,y:0};
 // how much the drawn surface is a ruled line instead of the particles' lumpy outline
-let calm=0,odd=false,straight=0;
+let calm=0,odd=false,straight=0,settled=0;
 function shake(x,y){
   const s=toScreen(x,y),strength=Math.hypot(s.r,s.u);
   const k=strength<.7?0:Math.min(strength,18)/strength;
@@ -365,7 +365,10 @@ function waterStep(){
   const still=F.fast<=8&&F.speed<4.5&&force<.7&&Math.abs(wrap(down-angle))<.02&&Math.abs(spin)<.0008;
   calm+=((still?1:0)-calm)*(still?.009:.3);
   const quiet=force<.7?Math.max(0,Math.min(1,(14-F.speed)/8))*Math.max(0,1-Math.abs(wrap(down-angle))/.15):0;
-  straight+=(quiet-straight)*(quiet>straight?.06:.25); // eases in, lets go quickly for a splash
+  // rule it only once the water has stayed quiet for two seconds; a splash lets go at once
+  settled=quiet>.8?settled+1:quiet<.5?0:settled;
+  const ruled=settled>120?quiet:0;
+  straight+=(ruled-straight)*(ruled>straight?.025:.25);
   if(calm>.985){F.was.set(F.p);return} // at rest: no shimmer, and it saves battery
   fluidStep(1/60,-Math.sin(down)*G+jolt.x*push,Math.cos(down)*G+jolt.y*push,(force<.7?.993:1)-.02*calm);
   jolt.x*=.8;jolt.y*=.8;
