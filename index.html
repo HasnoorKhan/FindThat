@@ -365,7 +365,8 @@ function waterStep(){
 // ---- background scene ----
 function paintScene(){
   const size=Math.min(W*.24,H*.22,112),m=Math.min(W,H);
-  const turn=flat?0:Math.round(angle/(Math.PI/2))*(Math.PI/2);
+  // turns with the water surface; upright when the phone is flat
+  const turn=Math.round(wrap(angle)*(1-mix)*200)/200;
   const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
   const key=[text,sub,turn,mix.toFixed(3),css.bg,css.ink,dark.matches].join();
@@ -382,9 +383,12 @@ function paintScene(){
   ctx.globalAlpha=1;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(turn);
   ctx.textAlign='center';ctx.textBaseline='middle';
   // in the air above the water, so the blur never hides it; below the dial when flat
-  const span=turn%Math.PI?W:H;
-  const y=-span*.17*(1-mix)+m*.54*mix;
+  const span=Math.abs(Math.cos(turn))*H+Math.abs(Math.sin(turn))*W;
   ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
+  // stay inside the screen at steep angles, and keep the small line above the water
+  const c=Math.abs(Math.cos(turn)),n=Math.abs(Math.sin(turn));
+  const room=n>.01?(W/2-8-ctx.measureText(text).width/2*c-size*.4*n)/n:span;
+  const y=-Math.max(size*.82,Math.min(span*.17,room))*(1-mix)+m*.54*mix;
   ctx.fillText(text,0,y);
   ctx.font='400 13px system-ui,-apple-system,sans-serif';
   ctx.fillText(sub,0,y+size*(.62-mix*.2));
@@ -793,8 +797,6 @@ async function launch(n){
   const D=native?null:window.DeviceOrientationEvent;
   // both calls need the tap, so make them before waiting on either
   const ask=D&&D.requestPermission?D.requestPermission().catch(()=>{}):null;
-  const root=document.documentElement,full=root.requestFullscreen||root.webkitRequestFullscreen;
-  if(!native&&full&&!document.fullscreenElement)Promise.resolve(full.call(root)).catch(()=>{});
   const M=native?null:window.DeviceMotionEvent;
   if(M&&M.requestPermission)M.requestPermission().catch(()=>{});
   if(!native)addEventListener('devicemotion',e=>{
