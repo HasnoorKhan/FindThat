@@ -167,7 +167,7 @@ function step(){
   mix+=((flat?1:0)-mix)*.05;
   fill+=((started?1:0)-fill)*.025;
   const lim=Math.min(W,H)*.3,k=lim/12; // 12 degrees reaches the edge
-  let tx=flat?m.x*k:0,ty=flat?-m.y*k:0;
+  let tx=flat?-m.x*k:0,ty=flat?m.y*k:0; // runs downhill, as water does
   const d=Math.hypot(tx,ty);if(d>lim){tx*=lim/d;ty*=lim/d}
   bvx+=(tx-bx)*.008;bvy+=(ty-by)*.008;bvx*=.9;bvy*=.9;bx+=bvx;by+=bvy;
   const level=started&&!target&&m.deg<.6;

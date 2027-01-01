@@ -23,7 +23,7 @@ FindThat turns a phone's motion sensors into two measuring tools in one minimal 
 
 **Spirit level**
 
-- Water line for upright surfaces and a bubble for flat ones, chosen automatically
+- Water line for upright surfaces and a droplet that runs downhill on flat ones, chosen automatically
 - Live angle readout, with a tint and vibration when level (within 0.6°)
 - Calibration against a reference surface, saved on the device
 
