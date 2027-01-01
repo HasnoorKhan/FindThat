@@ -388,15 +388,13 @@ function waterStep(){
 // ---- background scene ----
 function paintLabel(){
   const size=Math.min(W*.24,H*.22,112),m=Math.min(W,H);
-  // turns with the water surface; upright when the phone is flat
-  const turn=Math.round(wrap(angle)*(1-mix)*200)/200;
   const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
-  const key=[text,sub,turn,mix.toFixed(3),css.ink].join();
+  const key=[text,sub,mix.toFixed(3),css.ink].join();
   if(key===shownLabel)return false;
   shownLabel=key;
   lctx.clearRect(0,0,W,H);
-  lctx.save();lctx.translate(W/2,H/2);lctx.rotate(turn);
+  lctx.save();lctx.translate(W/2,H/2); // stays upright; only the water tilts
   lctx.fillStyle=css.ink;lctx.textAlign='center';lctx.textBaseline='middle';
   // dead centre, so the waterline runs through it; below the dial when flat
   const y=m*.54*mix;
