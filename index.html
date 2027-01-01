@@ -386,15 +386,21 @@ function waterStep(){
 }
 
 // ---- background scene ----
+// the reading has two ways up, upright and sideways, and swings between them
+let quarter=0,turn=0;
 function paintLabel(){
+  // change only well past halfway, so it never flickers near 45 degrees
+  if(Math.abs(wrap(angle-quarter))>.96)quarter=wrap(Math.round(angle/(Math.PI/2))*(Math.PI/2));
+  const aim=flat?0:quarter,left=wrap(aim-turn);
+  turn=Math.abs(left)<.01?aim:turn+left*.18;
   const size=Math.min(W*.24,H*.22,112),m=Math.min(W,H);
   const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
-  const key=[text,sub,mix.toFixed(3),css.ink].join();
+  const key=[text,sub,turn.toFixed(3),mix.toFixed(3),css.ink].join();
   if(key===shownLabel)return false;
   shownLabel=key;
   lctx.clearRect(0,0,W,H);
-  lctx.save();lctx.translate(W/2,H/2); // stays upright; only the water tilts
+  lctx.save();lctx.translate(W/2,H/2);lctx.rotate(turn);
   lctx.fillStyle=css.ink;lctx.textAlign='center';lctx.textBaseline='middle';
   // dead centre, so the waterline runs through it; below the dial when flat
   const y=m*.54*mix;
