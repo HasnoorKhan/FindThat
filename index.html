@@ -21,6 +21,7 @@
 :focus:not(:focus-visible){outline:none}
 html,body{height:100%;overflow:hidden;background:var(--bg);font:400 14px/1.4 system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%}
+#t{pointer-events:none}
 nav{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
 button{font:inherit;border:0;border-radius:99px;padding:11px 20px;background:rgba(128,128,128,.12);background:color-mix(in srgb,var(--bg) 45%,transparent);color:var(--ink);box-shadow:inset 0 1px 0 #fff6,0 0 0 1px #fff3,0 4px 20px #0002;-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);transition:transform .2s,opacity .3s}
 button:active{transform:scale(.94)}
@@ -68,6 +69,7 @@ button:active{transform:scale(.94)}
 </head>
 <body>
 <canvas id="c" aria-label="Spirit level"></canvas>
+<canvas id="t" aria-hidden="true"></canvas>
 <nav><button id="cal">Set zero</button><button id="reset">Reset</button></nav>
 <section class="page" id="compass" aria-label="Compass">
   <div id="heading"><span id="bearing">--°</span><small id="cardinal">waiting for compass</small></div>
@@ -102,7 +104,9 @@ const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
 // the scene behind the water is painted in 2D, then refracted by the shader
 const scene=document.createElement('canvas'),ctx=scene.getContext('2d');
 const half=document.createElement('canvas'),small=document.createElement('canvas');
-let dpr=1,dirty='';
+// the reading has its own layer, so the water never covers it
+const label=$('t'),lctx=label.getContext('2d');
+let dpr=1,dirty='',shownLabel='';
 const RAD=Math.PI/180;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -112,6 +116,7 @@ function resize(){
   W=innerWidth;H=innerHeight;
   canvas.width=scene.width=Math.round(W*dpr);canvas.height=scene.height=Math.round(H*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);dirty='';
+  label.width=canvas.width;label.height=canvas.height;lctx.setTransform(dpr,0,0,dpr,0,0);shownLabel='';
 }
 addEventListener('resize',resize);resize();
 
@@ -363,13 +368,30 @@ function waterStep(){
 }
 
 // ---- background scene ----
-function paintScene(){
+function paintLabel(){
   const size=Math.min(W*.24,H*.22,112),m=Math.min(W,H);
   // turns with the water surface; upright when the phone is flat
   const turn=Math.round(wrap(angle)*(1-mix)*200)/200;
   const text=last.deg.toFixed(1)+'°';
   const sub=last.deg<.6?'level':flat?`x ${last.x.toFixed(1)}°   y ${last.y.toFixed(1)}°`:'tilt';
-  const key=[text,sub,turn,mix.toFixed(3),css.bg,css.ink,dark.matches].join();
+  const key=[text,sub,turn,mix.toFixed(3),css.ink].join();
+  if(key===shownLabel)return;
+  shownLabel=key;
+  lctx.clearRect(0,0,W,H);
+  lctx.save();lctx.translate(W/2,H/2);lctx.rotate(turn);
+  lctx.fillStyle=css.ink;lctx.textAlign='center';lctx.textBaseline='middle';
+  // pinned to the centre of the screen; below the dial when flat
+  const y=-size*.42*(1-mix)+m*.54*mix;
+  lctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
+  lctx.fillText(text,0,y);
+  lctx.font='400 13px system-ui,-apple-system,sans-serif';
+  lctx.fillText(sub,0,y+size*(.62-mix*.2));
+  lctx.restore();
+}
+
+function paintScene(){
+  const m=Math.min(W,H);
+  const key=[mix.toFixed(3),css.bg,css.ink,dark.matches].join();
   if(key===dirty)return false;
   dirty=key;
   ctx.globalAlpha=1;ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
@@ -380,19 +402,6 @@ function paintScene(){
     ctx.globalAlpha=mix*.22;ctx.strokeStyle=css.ink;ctx.lineWidth=1;
     for(const r of[m*.42,m*.14+4]){ctx.beginPath();ctx.arc(W/2,H/2,r,0,7);ctx.stroke()}
   }
-  ctx.globalAlpha=1;ctx.save();ctx.translate(W/2,H/2);ctx.rotate(turn);
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  // in the air above the water, so the blur never hides it; below the dial when flat
-  const span=Math.abs(Math.cos(turn))*H+Math.abs(Math.sin(turn))*W;
-  ctx.font=`200 ${size*(1-mix*.4)}px system-ui,-apple-system,sans-serif`;
-  // stay inside the screen at steep angles, and keep the small line above the water
-  const c=Math.abs(Math.cos(turn)),n=Math.abs(Math.sin(turn));
-  const room=n>.01?(W/2-8-ctx.measureText(text).width/2*c-size*.4*n)/n:span;
-  const y=-Math.max(size*.82,Math.min(span*.17,room))*(1-mix)+m*.54*mix;
-  ctx.fillText(text,0,y);
-  ctx.font='400 13px system-ui,-apple-system,sans-serif';
-  ctx.fillText(sub,0,y+size*(.62-mix*.2));
-  ctx.restore();
   return true;
 }
 
@@ -586,6 +595,7 @@ function drawField(){
 let shownState='';
 function draw(){
   if(gl.isContextLost())return;
+  paintLabel();
   const painted=paintScene();
   const state=[bx,by,bvx,bvy,ok,mix,flat?angle:last.roll].map(v=>v.toFixed(3)).join()+started;
   if(!painted&&calm>.985&&state===shownState)return;
@@ -766,7 +776,7 @@ function frame(now){
   // both pages move together: the level leaves as the compass arrives
   const p=clamp(pos,0,1);
   page.style.transform=`translateX(${(1-p)*100}%)`;
-  canvas.style.transform=$('cal').parentNode.style.transform=`translateX(${-p*100}%)`;
+  canvas.style.transform=label.style.transform=$('cal').parentNode.style.transform=`translateX(${-p*100}%)`;
   $('cal').parentNode.style.visibility=p>.99?'hidden':'visible';
   if(pos<.999&&gl)draw(); // skip the water while it is fully covered
   if(pos>.001)compassDraw();
