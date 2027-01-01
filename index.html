@@ -350,7 +350,8 @@ function levelOut(down,amount){
 
 // shaking the phone pushes the water the other way
 const jolt={x:0,y:0};
-let calm=0,odd=false;
+// how much the drawn surface is a ruled line instead of the particles' lumpy outline
+let calm=0,odd=false,straight=0;
 function shake(x,y){
   const s=toScreen(x,y),strength=Math.hypot(s.r,s.u);
   const k=strength<.7?0:Math.min(strength,18)/strength;
@@ -363,6 +364,8 @@ function waterStep(){
   // once everything is nearly still, damp the last ripples and let the water come to rest
   const still=F.fast<=8&&F.speed<4.5&&force<.7&&Math.abs(wrap(down-angle))<.02&&Math.abs(spin)<.0008;
   calm+=((still?1:0)-calm)*(still?.009:.3);
+  const quiet=force<.7?Math.max(0,Math.min(1,(14-F.speed)/8))*Math.max(0,1-Math.abs(wrap(down-angle))/.15):0;
+  straight+=(quiet-straight)*(quiet>straight?.06:.25); // eases in, lets go quickly for a splash
   if(calm>.985){F.was.set(F.p);return} // at rest: no shimmer, and it saves battery
   fluidStep(1/60,-Math.sin(down)*G+jolt.x*push,Math.cos(down)*G+jolt.y*push,(force<.7?.993:1)-.02*calm);
   jolt.x*=.8;jolt.y*=.8;
@@ -428,7 +431,7 @@ precision mediump float;
 #endif
 uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
-uniform float dpr,angle,mixF,radius,dark,fill;
+uniform float dpr,angle,mixF,radius,dark,fill,down,straight;
 uniform vec3 tint;
 
 vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
@@ -438,7 +441,10 @@ vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).
 // how much water is at a point; .5 is its surface
 float water(vec2 p){
   vec2 loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).rg;
-  return min(loose.r+loose.g,1.)*fill;
+  // a line through the middle halves the screen at any angle, so it holds the same water
+  float depth=dot(p-size*.5,vec2(-sin(down),cos(down)))+4.5;
+  float ruled=1./(1.+exp(-depth/12.));
+  return mix(min(loose.r+loose.g,1.),ruled,straight)*fill;
 }
 
 vec3 frost(vec2 p){
@@ -536,7 +542,7 @@ function setup(){
   gl.uniform1i(gl.getUniformLocation(prog,'soft'),1);
   gl.uniform1i(gl.getUniformLocation(prog,'field'),2);
   fbo=gl.createFramebuffer();fieldW=fieldH=0;
-  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','fill','tint'])
+  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','fill','tint','down','straight'])
     U[k]=gl.getUniformLocation(prog,k);
   for(const k of['size','body','drop'])U['dot_'+k]=gl.getUniformLocation(drops,k);
   for(const k of['from','px','stride'])U['blur_'+k]=gl.getUniformLocation(blur,k);
@@ -599,7 +605,7 @@ function draw(){
   if(gl.isContextLost())return;
   paintLabel();
   const painted=paintScene();
-  const state=[bx,by,bvx,bvy,ok,mix,flat?angle:last.roll].map(v=>v.toFixed(3)).join()+started;
+  const state=[bx,by,bvx,bvy,ok,mix,flat?angle:last.roll,straight].map(v=>v.toFixed(3)).join()+started;
   if(!painted&&calm>.985&&state===shownState)return;
   shownState=state;
   if(painted){
@@ -623,6 +629,8 @@ function draw(){
   gl.uniform1f(U.dpr,dpr);
   gl.uniform1f(U.angle,flat?angle:last.roll);
   gl.uniform1f(U.fill,started?1:0);
+  gl.uniform1f(U.down,flat?angle:last.roll);
+  gl.uniform1f(U.straight,straight);
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
   gl.uniform1f(U.dark,dark.matches?1:0);
