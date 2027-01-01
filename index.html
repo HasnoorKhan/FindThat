@@ -100,8 +100,6 @@ button:active{transform:scale(.94)}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-// the Android app draws behind the status bar, so keep notes below it
-if(navigator.userAgent.includes('FindThatApp'))$('note').style.top='48px';
 const canvas=$('c'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
 // the scene behind the water is painted in 2D, then refracted by the shader
 const scene=document.createElement('canvas'),ctx=scene.getContext('2d');
@@ -163,7 +161,7 @@ function read(){
 }
 
 // the angle follows the phone on a spring
-let angle=0,spin=0,fill=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false;
+let angle=0,spin=0,mix=0,bx=0,by=0,bvx=0,bvy=0,ok=0,wasLevel=false;
 let last={roll:0,x:0,y:0,deg:0};
 
 function step(){
@@ -172,7 +170,6 @@ function step(){
   const target=flat?angle:last.roll;
   spin+=wrap(target-angle)*.006;spin*=.92;angle+=spin;
   mix+=((flat?1:0)-mix)*.05;
-  fill+=((started?1:0)-fill)*.025;
   const lim=Math.min(W,H)*.3,k=lim/12; // 12 degrees reaches the edge
   let tx=flat?-m.x*k:0,ty=flat?m.y*k:0; // runs downhill, as water does
   const d=Math.hypot(tx,ty);if(d>lim){tx*=lim/d;ty*=lim/d}
@@ -202,7 +199,7 @@ function makeFluid(){
     for(let x=1+RAD_P+(j%2)*RAD_P;x<nx-1-RAD_P;x+=RAD_P*2)
       if(y-ny/2>(x-nx/2)*tilt)pts.push(x,y);
   const num=pts.length/2,bs=2.2*RAD_P,bx_=Math.ceil(nx/bs),by_=Math.ceil(ny/bs);
-  F={nx,ny,num,W,H,sx:W/(nx-2),sy:H/(ny-2),
+  F={nx,ny,num,W,H,sx:W/(nx-2),
     p:Float32Array.from(pts),was:Float32Array.from(pts),vel:new Float32Array(num*2),
     u:new Float32Array(n),v:new Float32Array(n),u0:new Float32Array(n),v0:new Float32Array(n),
     wu:new Float32Array(n),wv:new Float32Array(n),den:new Float32Array(n),type:new Uint8Array(n),rest:0,
@@ -434,7 +431,7 @@ precision mediump float;
 #endif
 uniform sampler2D scene,soft,field;
 uniform vec2 size,bubble,vel;
-uniform float dpr,angle,mixF,radius,dark,fill,down,straight;
+uniform float dpr,angle,mixF,radius,dark,fill,straight;
 uniform vec3 tint;
 
 vec3 look(vec2 p){return texture2D(scene,clamp(p/size,0.,1.)).rgb;}
@@ -445,7 +442,7 @@ vec3 bend(vec2 p,vec2 o){return vec3(look(p+o*1.12).r,look(p+o).g,look(p+o*.88).
 float water(vec2 p){
   vec2 loose=texture2D(field,vec2(p.x/size.x,1.-p.y/size.y)).rg;
   // a line through the middle halves the screen at any angle, so it holds the same water
-  float depth=dot(p-size*.5,vec2(-sin(down),cos(down)))+4.5;
+  float depth=dot(p-size*.5,vec2(-sin(angle),cos(angle)))+4.5;
   float ruled=1./(1.+exp(-depth/12.));
   return mix(min(loose.r+loose.g,1.),ruled,straight)*fill;
 }
@@ -545,7 +542,7 @@ function setup(){
   gl.uniform1i(gl.getUniformLocation(prog,'soft'),1);
   gl.uniform1i(gl.getUniformLocation(prog,'field'),2);
   fbo=gl.createFramebuffer();fieldW=fieldH=0;
-  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','fill','tint','down','straight'])
+  for(const k of['size','bubble','vel','dpr','angle','mixF','radius','dark','fill','tint','straight'])
     U[k]=gl.getUniformLocation(prog,k);
   for(const k of['size','body','drop'])U['dot_'+k]=gl.getUniformLocation(drops,k);
   for(const k of['from','px','stride'])U['blur_'+k]=gl.getUniformLocation(blur,k);
@@ -632,7 +629,6 @@ function draw(){
   gl.uniform1f(U.dpr,dpr);
   gl.uniform1f(U.angle,flat?angle:last.roll);
   gl.uniform1f(U.fill,started?1:0);
-  gl.uniform1f(U.down,flat?angle:last.roll);
   gl.uniform1f(U.straight,straight);
   gl.uniform1f(U.mixF,mix);
   gl.uniform1f(U.radius,Math.min(W,H)*.14);
@@ -808,6 +804,7 @@ document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)w
 
 // inside the Android app, sensors come from Android itself
 const native=/FindThatApp/.test(navigator.userAgent);
+if(native)$('note').style.top='48px'; // the app draws behind the status bar
 window.nativeShake=(x,y)=>shake(x,y);
 window.nativeSensors=(x,y,z,north)=>{
   up={x,y,z};live=true;
